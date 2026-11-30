@@ -288,12 +288,12 @@ With a routes-off switch for conformance runs.
 
 ### thrae.js's routes
 
-Its `sae-port/accel`, and AeRenderer's refactor into routable functions,
-are in thrae.js's working tree, not committed.
+AeRenderer's refactor into routable functions and its `sae-port/accel`
+packs are on thrae.js's `sae-port` (2026-11-30, two commits). What is left
+is sae running them: they need `__ae_route`/`__ae_kernel` in sae (above).
 
 - For: the horse's frame within 1.15x of V8, every batch byte-identical.
-  Against: AeRenderer's refactor is worth having on its own (0.93 to 0.78
-  ms, nothing routed), so the two could land separately.
+  Against: nothing to decide here until sae has the dispatcher.
 
 ### The hemisphere demo
 
