@@ -1,0 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+runtime/quickjs.h
+target/

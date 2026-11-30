@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# CONTRIVED example. A pointer, not an implementation: zipper's checksum()
+# holds the crc32-table-loop, so it takes that template's kernel. The
+# kernel's Aether lives once, in templates/5cec346b40f6/; nothing here is
+# compiled.
+source github.com/example-org/zipper
+npm zipper
+versions 1.2.0
+module lib/checksum.js
+function checksum
+loop 0
+template 5cec346b40f6
+# Which name fills which slot (what accel build found; recorded so a
+# reviewer sees it without running anything):
+bind v001=j v002=from v003=to v004=sum v005=table v006=data
+# Notes: the table is a module-level Int32Array (the kernel's numarr takes
+# typed arrays as well as Arrays); `sum` and `j` are written back after the
+# loop. Admitted on templates/5cec346b40f6/test.js (the template's own
+# test) plus a run of zipper's suite with the kernel and without.

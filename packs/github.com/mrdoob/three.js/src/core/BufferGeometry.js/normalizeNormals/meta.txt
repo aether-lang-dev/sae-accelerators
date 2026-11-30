@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# three's BufferGeometry.prototype.normalizeNormals(), as a shell route.
+source github.com/mrdoob/three.js
+npm three
+license MIT
+versions r187 0.187.0
+module src/core/BufferGeometry.js
+function BufferGeometry.normalizeNormals
+hash 1c8c75d5cca9e70cff524ab08fb6f2cf867589dff625d2340fbf45e59500b2ad
+shell shell.js
+ref BufferAttribute.prototype.getX
+ref BufferAttribute.prototype.getY
+ref BufferAttribute.prototype.getZ
+ref BufferAttribute.prototype.setXYZ
+ref Vector3.prototype.fromBufferAttribute
+ref Vector3.prototype.normalize
+ref Vector3.prototype.length
+ref Vector3.prototype.divideScalar
+ref Vector3.prototype.multiplyScalar
+# refs[9]: where the kernel leaves the last vector (x, y, z, and 1 if any)
+ref new Float64Array( 4 )
+kernel normalize
+kspec normalize params refs normals vec
+kspec normalize same normals.getX refs.0
+kspec normalize same normals.getY refs.1
+kspec normalize same normals.getZ refs.2
+kspec normalize same normals.setXYZ refs.3
+kspec normalize same vec.fromBufferAttribute refs.4
+kspec normalize same vec.normalize refs.5
+kspec normalize same vec.length refs.6
+kspec normalize same vec.divideScalar refs.7
+kspec normalize same vec.multiplyScalar refs.8
+kspec normalize false normals.normalized
+kspec normalize int normals.itemSize
+kspec normalize int normals.count
+kspec normalize ta:f32w normals.array
+kspec normalize ta:f64w refs.9
+# Admitted on: computeVertexNormals' test.js (it calls this, and tests it
+# alone on zero, NaN, huge and tiny normals); a `length() || 1` that kept
+# NaN was caught. Part of Lucy's 163 -> 0.46 ms.

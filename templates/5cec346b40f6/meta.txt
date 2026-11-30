@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# CRC-32's table-driven loop, zlib's, as pako writes it (and jszip, which
+# took it from pako). Any loop whose template hashes to this is the same
+# loop, whatever its names: v001 the index, v002 its start, v003 its end,
+# v004 the running crc, v005 the table, v006 the bytes.
+#
+#   for (var v001 = v002; v001 < v003; v001++) {
+#     v004 = (v004 >>> 8) ^ v005[(v004 ^ v006[v001]) & 0xFF];
+#   }
+#
+# The kernel does exactly this arithmetic for ANY table (an Array or a typed
+# array of numbers, at least 256 long), so CRC-32C's table, or a corrupt
+# one, gives what the JavaScript gives. Recognising the IEEE table to use
+# the CPU's CRC instructions would be a fast path behind a check; not done.
+name crc32-table-loop
+hash 5cec346b40f6da9f0f95ce0360bee88d2602a3c3be1cb2e305c0fffbc2d70a78
+kernel crc32_loop
+# The loop leaves v004 (the crc) and v001 (the index, a var): written back
+# from the out array in this order.
+out v004 v001
+kspec params out v001 v002 v003 v004 v005 v006
+kspec ta:f64w out
+kspec num v002
+kspec num v003
+kspec num v004
+kspec numarr v005
+kspec ta:u8|u8c v006

@@ -1,0 +1,50 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-FileCopyrightText: 2010-2025 three.js authors
+// SPDX-License-Identifier: MIT
+// three's BufferGeometry.normalizeNormals loop over the normal attribute's
+// own Float32Array: each normal read (float32 to double), normalized as
+// Vector3.normalize does (divideScalar(length() || 1), that is, multiply by
+// 1 / s), and stored back rounded to float32. The last normal, before
+// rounding, goes to refs[9] for the shell to leave in the module's scratch
+// vector, as the loop would have.
+//
+// io: numbers 0 itemSize, 1 count; arrays 0 the normals (writable), 1 the
+// last vector's Float64Array (writable).
+//
+// Portions Copyright 2010-2025 three.js authors (MIT): three.js's
+// src/core/BufferGeometry.js normalizeNormals and src/math/Vector3.js
+// normalize, length, divideScalar and multiplyScalar, transcribed.
+import io
+import std.math
+
+normalize(h: io.Io) -> int {
+    if io.num(h, 0) != 3.0 { return 1 }
+    long count = io.num(h, 1) as long
+    if count * 3 > io.len(h, 0) || io.len(h, 1) < 4 { return 1 }
+    x = 0.0
+    y = 0.0
+    z = 0.0
+    long i = 0
+    while i < count {
+        long o = i * 3
+        x = io.f32(h, 0, o)
+        y = io.f32(h, 0, o + 1)
+        z = io.f32(h, 0, o + 2)
+        s = math.sqrt(x * x + y * y + z * z)
+        // `length() || 1`: 0 and NaN are falsy
+        if s == 0.0 || s != s { s = 1.0 }
+        inv = 1.0 / s
+        x = x * inv
+        y = y * inv
+        z = z * inv
+        io.set_f32(h, 0, o, x)
+        io.set_f32(h, 0, o + 1, y)
+        io.set_f32(h, 0, o + 2, z)
+        i = i + 1
+    }
+    io.set_f64(h, 1, 0, x)
+    io.set_f64(h, 1, 1, y)
+    io.set_f64(h, 1, 2, z)
+    if count > 0 { io.set_f64(h, 1, 3, 1.0) } else { io.set_f64(h, 1, 3, 0.0) }
+    return 0
+}

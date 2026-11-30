@@ -1,0 +1,70 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-License-Identifier: MIT
+// The first route, end to end on sae's engine (contrib.quickjs): three's
+// Matrix4.multiplyMatrices, held bit for bit to the JavaScript on 9,000
+// cases and 13 adversarial ones, then timed against it. It takes the route
+// from the last `accel build` (target/build/routes.ae).
+//   runtime/engine/build-engine.sh
+//   AETHER_CFLAGS_EXTRA=-ffp-contract=off ae build --lib target/engine:target/build harness/bench_mat4.ae -o target/bench_mat4
+//   target/bench_mat4
+import qjsx as quickjs
+import std.fs
+import std.string
+import runtime as accel
+
+extern exit(code: int)
+import routes
+
+
+run_(q: ptr, code: string, label: string) {
+    v, err = quickjs.eval(q, code, label)
+    if err != "" { println("${label}: ${err}"); exit(1) }
+    quickjs.release(q, v)
+}
+
+time_(q: ptr, call: string) -> long {
+    long best = 0
+    k = 0
+    while k < 7 {
+        t0 = quickjs.now_ns()
+        run_(q, call, "bench")
+        t = quickjs.now_ns() - t0
+        if k == 0 || t < best { best = t }
+        k = k + 1
+    }
+    return best
+}
+
+main() {
+    q = quickjs.runtime(262144, 0)
+    why = routes.install(q)
+    if why != "" { println("routes: ${why}"); exit(1) }
+    idx = routes.index_of("github.com/mrdoob/three.js src/math/Matrix4.js Matrix4.multiplyMatrices")
+    if idx < 0 { println("this build did not apply multiplyMatrices' route (target/build/report.txt)"); exit(1) }
+    run_(q, "var __MAT4 = ${idx};", "index")
+    pf = quickjs.function(q, "print", 1, |q: ptr, this_h: int, args: int| {
+        println(quickjs.arg_string(q, args, 0))
+        return 0
+    })
+    quickjs.set_global(q, "print", pf)
+    quickjs.release(q, pf)
+    three, e1 = fs.read("target/three-core.js")
+    if e1 != "" { println("target/three-core.js: ${e1}"); exit(1) }
+    run_(q, three, "three-core.js")
+    test, e2 = fs.read("harness/mat4.js")
+    if e2 != "" { println(e2); exit(1) }
+    run_(q, test, "mat4.js")
+    println("route hits ${accel.hits(q, idx)}, fallbacks ${accel.falls(q, idx)}")
+
+    n = 20000
+    to = time_(q, "benchOrig(${n})")
+    tr = time_(q, "benchRouted(${n})")
+    tm = time_(q, "benchMethod(${n})")
+    run_(q, "THREE.Matrix4.prototype.multiplyMatrices = function (a, b) { return __ae_route(${idx}, this, orig, a, b); }", "mark")
+    tmr = time_(q, "benchMethod(${n})")
+    println("multiplyMatrices x${n}, best of 7:")
+    println("  interpreted ${to / 1000} us  (${to / n} ns a call)")
+    println("  routed      ${tr / 1000} us  (${tr / n} ns a call)")
+    println("  method call, interpreted ${tm / 1000} us, marked ${tmr / 1000} us")
+    quickjs.dispose(q)
+}

@@ -1,0 +1,28 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-License-Identifier: MIT
+// sae-accelerators' runtime: __ae_route on a contrib.quickjs runtime.
+//
+//   import runtime as accel
+//   accel.install(q, nroutes, routes as fn(int, ptr, ptr) -> int)
+//   err = accel.spec(q, 0, "three Matrix4.multiplyMatrices", SPEC_TEXT)
+//
+// routes(idx, inp, out) is every route's one entry (a named function: the
+// C side calls it as a plain function pointer): route idx reads its inputs from
+// inp (doubles, in the spec's `in` order) and writes its outputs to out,
+// returning 0, or anything else to decline (the original JavaScript runs).
+// accel_route.c is the engine-owned half; docs/route-abi.md has the spec.
+import std.string
+@source("accel_route.c")
+exports(install, spec, set_enabled, hits, falls)
+
+extern accel_install(q: ptr, call: fn(int, ptr, ptr) -> int, nroutes: int) -> int
+extern accel_spec(q: ptr, idx: int, name: @aether string, spec: @aether string) -> string
+extern accel_set_enabled(q: ptr, on: int)
+extern accel_hits(q: ptr, idx: int) -> long
+extern accel_falls(q: ptr, idx: int) -> long
+
+install(q: ptr, nroutes: int, call: fn(int, ptr, ptr) -> int) -> int { return accel_install(q, call, nroutes) }
+spec(q: ptr, idx: int, name: string, text: string) -> string { return string.copy(accel_spec(q, idx, name, text)) }
+set_enabled(q: ptr, on: int) { accel_set_enabled(q, on) }
+hits(q: ptr, idx: int) -> long { return accel_hits(q, idx) }
+falls(q: ptr, idx: int) -> long { return accel_falls(q, idx) }

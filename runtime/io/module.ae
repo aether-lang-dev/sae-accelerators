@@ -1,0 +1,24 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-License-Identifier: MIT
+// io: the one thing a kernel or a route can touch (runtime/io/accel_io.h
+// says how). A kernel is `name(h: io.Io) -> int`: its arrays are numbered
+// in its spec's order (each ta:/numarr line; a route's inputs are array 0,
+// its outputs array 1), its numbers likewise (each num/int line). Every
+// access is checked; a kernel never sees a pointer.
+//   io.len(h, k)  io.type_of(h, k)  io.num(h, s)
+//   io.f32(h, k, i)  io.set_f32(h, k, i, v)  io.f64(h, k, i)  io.set_f64(h, k, i, v)
+//   io.integer(h, k, i)   (a u8, u16, u32 or i32 element)  io.overlap(h, a, b)
+//   io.hypot(x, y)        (the C library's, as quickjs-ng's Math.hypot uses it)
+@c_include("accel_io.h")
+exports(Io, len, type_of, num, f32, set_f32, f64, set_f64, integer, overlap, hypot)
+type Io = distinct ptr
+@extern("accel_io_len") len(h: Io, k: int) -> long @c_import
+@extern("accel_io_type") type_of(h: Io, k: int) -> int @c_import
+@extern("accel_io_num") num(h: Io, s: int) -> float @c_import
+@extern("accel_io_f32") f32(h: Io, k: int, i: long) -> float @c_import
+@extern("accel_io_set_f32") set_f32(h: Io, k: int, i: long, v: float) @c_import
+@extern("accel_io_f64") f64(h: Io, k: int, i: long) -> float @c_import
+@extern("accel_io_set_f64") set_f64(h: Io, k: int, i: long, v: float) @c_import
+@extern("accel_io_int") integer(h: Io, k: int, i: long) -> long @c_import
+@extern("accel_io_overlap") overlap(h: Io, a: int, b: int) -> int @c_import
+@extern("accel_io_hypot") hypot(x: float, y: float) -> float @c_import

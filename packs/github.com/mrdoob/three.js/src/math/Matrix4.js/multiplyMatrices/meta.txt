@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# three's Matrix4.prototype.multiplyMatrices(a, b): this = a x b.
+source github.com/mrdoob/three.js
+npm three
+license MIT
+versions r187 0.187.0
+module src/math/Matrix4.js
+function Matrix4.multiplyMatrices
+hash 68446a7257c2e6006b62f7af5282568a914e8c6e825737c867773b8c15f098eb
+# What the dispatcher reads and writes (docs/route-abi.md). Each matrix's
+# elements are its own data property, a fast Array of 16 Numbers.
+spec params a b
+spec in a.elements f64x16
+spec in b.elements f64x16
+spec out this.elements f64x16
+spec ret this
+# Admitted on (docs/workflow.md): harness/mat4.js, 9,013 cases bit-identical,
+# every adversarial one falling back; 492 -> 79 ns a call on an Apple M-series
+# Mac (harness/bench_mat4.ae, 2026-11-30).

@@ -1,0 +1,19 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-License-Identifier: MIT
+// The io facade's signatures with no C behind them, for the capability-
+// empty check `accel build` runs on every kernel (ae build --emit=lib, no
+// --with): a kernel compiled against this must not need fs, net, os, its
+// own externs or contrib.host. The real io (runtime/io) is the engine's own
+// C, which that gate would refuse in any module; it is reviewed, not gated.
+exports(Io, len, type_of, num, f32, set_f32, f64, set_f64, integer, overlap, hypot)
+type Io = distinct int
+len(h: Io, k: int) -> long { return 0 }
+type_of(h: Io, k: int) -> int { return 0 }
+num(h: Io, s: int) -> float { return 0.0 }
+f32(h: Io, k: int, i: long) -> float { return 0.0 }
+set_f32(h: Io, k: int, i: long, v: float) { }
+f64(h: Io, k: int, i: long) -> float { return 0.0 }
+set_f64(h: Io, k: int, i: long, v: float) { }
+integer(h: Io, k: int, i: long) -> long { return 0 }
+overlap(h: Io, a: int, b: int) -> int { return 0 }
+hypot(x: float, y: float) -> float { return 0.0 }

@@ -1,0 +1,70 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-License-Identifier: MIT
+// The crc32-table-loop template (meta.txt and orig.js beside this):
+//
+//   for (var v001 = v002; v001 < v003; v001++) {
+//     v004 = (v004 >>> 8) ^ v005[(v004 ^ v006[v001]) & 0xFF];
+//   }
+//
+// exactly as JavaScript evaluates it, for any table: `v004 >>> 8` is
+// ToUint32, `v004 ^ b` and the table entry are ToInt32, the result an int32.
+// It writes nothing but `out` (the crc, then the index the loop leaves), and
+// that only at the end, so declining part way is always clean.
+//
+// io (meta.txt kspec order): numbers 0 v002 (start), 1 v003 (end), 2 v004
+// (crc); arrays 0 out (writable), 1 the table (as doubles), 2 the bytes.
+import io
+
+const TWO32 = 4294967296.0
+const TWO31 = 2147483648.0
+const TWO53 = 9007199254740992.0
+
+// x is a whole number of magnitude below 2^53.
+whole_(x: float) -> int {
+    if x != x || x >= TWO53 || x <= 0.0 - TWO53 { return 0 }
+    long w = x as long
+    if (w as float) == x { return 1 }
+    return 0
+}
+
+crc32_loop(h: io.Io) -> int {
+    if io.len(h, 0) < 2 { return 1 }
+    pos = io.num(h, 0)
+    end = io.num(h, 1)
+    crc = io.num(h, 2)
+    // The body never runs: the index is left at its start, the crc as it was.
+    if !(pos < end) {
+        io.set_f64(h, 0, 0, crc)
+        io.set_f64(h, 0, 1, pos)
+        return 0
+    }
+    if whole_(pos) == 0 || whole_(end) == 0 || whole_(crc) == 0 { return 1 }
+    if pos < 0.0 || end > (io.len(h, 2) as float) || io.len(h, 1) < 256 { return 1 }
+    // The table as int32 (ToInt32 of each entry).
+    int[256] tab
+    k = 0
+    while k < 256 {
+        e = io.f64(h, 1, k)
+        long v = 0
+        if e == e && e - e == 0.0 {
+            if e >= 9.0e18 || e <= -9.0e18 { return 1 }
+            v = (e as long) & 4294967295
+        }
+        tab[k] = v as int
+        k = k + 1
+    }
+    long c = (crc as long) & 4294967295
+    long i = pos as long
+    long stop = end as long
+    while i < stop {
+        long b = io.integer(h, 2, i)
+        long t = (tab[((c ^ b) & 255) as int] as long) & 4294967295
+        c = (c >> 8) ^ t
+        i = i + 1
+    }
+    r = c as float
+    if r >= TWO31 { r = r - TWO32 }
+    io.set_f64(h, 0, 0, r)
+    io.set_f64(h, 0, 1, end)
+    return 0
+}

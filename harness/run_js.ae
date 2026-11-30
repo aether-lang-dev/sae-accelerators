@@ -1,0 +1,92 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-License-Identifier: MIT
+// Runs JavaScript files on sae's engine (contrib.quickjs, with the engine
+// change routes need: runtime/engine), with `print`, and with the routes of
+// the last `accel build` installed unless --no-routes. Each file is its own
+// entry into JavaScript, in one runtime, as a page's events are.
+//   ae build --lib target/engine:target/build:runtime:. harness/run_js.ae -o target/run_js
+//   target/run_js [--no-routes] [--stats] [--keep-going] file.js...
+// --stats: each route's hits and fallbacks, as # lines. --keep-going: an
+// entry that ends in an error (an uncatchable one included) is reported and
+// the next file still runs, as sae reports a failed entry and carries on.
+import qjsx as quickjs
+import std.fs
+import std.os
+import std.string
+import routes
+import runtime as accel
+
+extern exit(code: int)
+extern aether_string_raw_ptr(s: ptr) -> ptr
+
+main() {
+    argc = os.args_count()
+    with_routes = 1
+    stats = 0
+    keep = 0
+    paths = ""
+    i = 1
+    while i < argc {
+        a = os.args_get(i)
+        if a == "--no-routes" { with_routes = 0 } else if a == "--stats" { stats = 1 } else if a == "--keep-going" { keep = 1 } else { paths = "${paths}${a}\n" }
+        i = i + 1
+    }
+    if paths == "" { println("usage: run_js [--no-routes] [--stats] [--keep-going] file.js..."); exit(2) }
+    q = quickjs.runtime(1048576, 0)
+    pf = quickjs.function(q, "print", 1, |q: ptr, this_h: int, args: int| {
+        println(quickjs.arg_string(q, args, 0))
+        return 0
+    })
+    quickjs.set_global(q, "print", pf)
+    quickjs.release(q, pf)
+    // __readBytes(path): a file's bytes as a Uint8Array (benches load data).
+    rb = quickjs.function(q, "__readBytes", 1, |q: ptr, this_h: int, args: int| {
+        data, n, err = fs.read_binary(quickjs.arg_string(q, args, 0))
+        if err != "" { return quickjs.throw_error(q, "Error", err) }
+        // read_binary gives an Aether string; its bytes start at the raw pointer.
+        return quickjs.new_uint8array(q, aether_string_raw_ptr(data), n)
+    })
+    quickjs.set_global(q, "__readBytes", rb)
+    quickjs.release(q, rb)
+    // __nowNs(): a monotonic clock in nanoseconds, for benches.
+    nf = quickjs.function(q, "__nowNs", 0, |q: ptr, this_h: int, args: int| {
+        return quickjs.new_float(q, quickjs.now_ns() as float)
+    })
+    quickjs.set_global(q, "__nowNs", nf)
+    quickjs.release(q, nf)
+    if with_routes == 1 {
+        why = routes.install(q)
+        if why != "" { println("routes: ${why}"); exit(1) }
+    }
+    failed = 0
+    pl = string.string_split(paths, "\n")
+    pi = 0
+    while pi < string.string_array_size(pl) {
+        path = string.string_array_get(pl, pi)
+        pi = pi + 1
+        if path == "" { continue }
+        text, err = fs.read(path)
+        if err != "" { println("${path}: ${err}"); exit(1) }
+        v, e = quickjs.eval(q, text, path)
+        if e == "" {
+            quickjs.release(q, v)
+            // Promise jobs (GLTFLoader.parse finishes through them), until none is left.
+            _jr, je = quickjs.run_jobs(q)
+            e = je
+        }
+        if e != "" {
+            println("${path}: ${e}")
+            failed = 1
+            if keep == 0 { exit(1) }
+        }
+    }
+    if with_routes == 1 && stats == 1 {
+        k = 0
+        while k < routes.count() {
+            println("# route ${k}: ${accel.hits(q, k)} taken, ${accel.falls(q, k)} fell back")
+            k = k + 1
+        }
+    }
+    quickjs.dispose(q)
+    if failed == 1 { exit(1) }
+}

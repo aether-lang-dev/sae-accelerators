@@ -1,0 +1,122 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-FileCopyrightText: 2010-2025 three.js authors
+// SPDX-License-Identifier: MIT
+// The two loops of three's BufferGeometry.computeVertexNormals, over the
+// attributes' own Float32Array storage (and the index's integers).
+//
+// The dispatcher has checked every method the loops would call (still
+// three's own), that no attribute is normalized, and the arrays' types.
+// What is left to check is here, all of it before the first write: item
+// sizes, counts, every index in range, and no normal storage overlapping
+// what is read. Each value is computed as the JavaScript computes it, in
+// doubles, rounded to float32 where three stores it (setXYZ), in the same
+// order; a degenerate triangle reads all three normals before writing any.
+//
+// io (meta.txt kspec order). indexed: numbers 0 pos.itemSize, 1
+// norm.itemSize, 2 idx.itemSize, 3 idx.count; arrays 0 positions, 1
+// normals (writable), 2 the index. soup: numbers 0 pos.itemSize, 1
+// norm.itemSize, 2 pos.count; arrays 0 positions, 1 normals.
+//
+// Portions Copyright 2010-2025 three.js authors (MIT): the loops of
+// three.js's src/core/BufferGeometry.js computeVertexNormals, transcribed.
+import io
+
+indexed(h: io.Io) -> int {
+    if io.num(h, 0) != 3.0 || io.num(h, 1) != 3.0 || io.num(h, 2) != 1.0 { return 1 }
+    long count = io.num(h, 3) as long
+    long plen = io.len(h, 0)
+    long nlen = io.len(h, 1)
+    if count % 3 != 0 || count > io.len(h, 2) { return 1 }
+    if io.overlap(h, 1, 0) == 1 || io.overlap(h, 1, 2) == 1 { return 1 }
+    long i = 0
+    while i < count {
+        long v = io.integer(h, 2, i)
+        if v * 3 + 2 >= plen || v * 3 + 2 >= nlen { return 1 }
+        i = i + 1
+    }
+    i = 0
+    while i < count {
+        long a = io.integer(h, 2, i) * 3
+        long b = io.integer(h, 2, i + 1) * 3
+        long c = io.integer(h, 2, i + 2) * 3
+        pax = io.f32(h, 0, a)
+        pay = io.f32(h, 0, a + 1)
+        paz = io.f32(h, 0, a + 2)
+        pbx = io.f32(h, 0, b)
+        pby = io.f32(h, 0, b + 1)
+        pbz = io.f32(h, 0, b + 2)
+        pcx = io.f32(h, 0, c)
+        pcy = io.f32(h, 0, c + 1)
+        pcz = io.f32(h, 0, c + 2)
+        // cb.subVectors(pC, pB); ab.subVectors(pA, pB); cb.cross(ab)
+        cbx = pcx - pbx
+        cby = pcy - pby
+        cbz = pcz - pbz
+        abx = pax - pbx
+        aby = pay - pby
+        abz = paz - pbz
+        x = cby * abz - cbz * aby
+        y = cbz * abx - cbx * abz
+        z = cbx * aby - cby * abx
+        // nA, nB, nC read, each + cb, then written A, B, C.
+        nax = io.f32(h, 1, a)
+        nay = io.f32(h, 1, a + 1)
+        naz = io.f32(h, 1, a + 2)
+        nbx = io.f32(h, 1, b)
+        nby = io.f32(h, 1, b + 1)
+        nbz = io.f32(h, 1, b + 2)
+        ncx = io.f32(h, 1, c)
+        ncy = io.f32(h, 1, c + 1)
+        ncz = io.f32(h, 1, c + 2)
+        io.set_f32(h, 1, a, nax + x)
+        io.set_f32(h, 1, a + 1, nay + y)
+        io.set_f32(h, 1, a + 2, naz + z)
+        io.set_f32(h, 1, b, nbx + x)
+        io.set_f32(h, 1, b + 1, nby + y)
+        io.set_f32(h, 1, b + 2, nbz + z)
+        io.set_f32(h, 1, c, ncx + x)
+        io.set_f32(h, 1, c + 1, ncy + y)
+        io.set_f32(h, 1, c + 2, ncz + z)
+        i = i + 3
+    }
+    return 0
+}
+
+soup(h: io.Io) -> int {
+    if io.num(h, 0) != 3.0 || io.num(h, 1) != 3.0 { return 1 }
+    long count = io.num(h, 2) as long
+    if count % 3 != 0 || count * 3 > io.len(h, 0) || count * 3 > io.len(h, 1) { return 1 }
+    if io.overlap(h, 1, 0) == 1 { return 1 }
+    long i = 0
+    while i < count {
+        long a = i * 3
+        pax = io.f32(h, 0, a)
+        pay = io.f32(h, 0, a + 1)
+        paz = io.f32(h, 0, a + 2)
+        pbx = io.f32(h, 0, a + 3)
+        pby = io.f32(h, 0, a + 4)
+        pbz = io.f32(h, 0, a + 5)
+        pcx = io.f32(h, 0, a + 6)
+        pcy = io.f32(h, 0, a + 7)
+        pcz = io.f32(h, 0, a + 8)
+        cbx = pcx - pbx
+        cby = pcy - pby
+        cbz = pcz - pbz
+        abx = pax - pbx
+        aby = pay - pby
+        abz = paz - pbz
+        x = cby * abz - cbz * aby
+        y = cbz * abx - cbx * abz
+        z = cbx * aby - cby * abx
+        k = 0
+        while k < 3 {
+            long o = a + k * 3
+            io.set_f32(h, 1, o, x)
+            io.set_f32(h, 1, o + 1, y)
+            io.set_f32(h, 1, o + 2, z)
+            k = k + 1
+        }
+        i = i + 3
+    }
+    return 0
+}

@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# CONTRIVED example. A second pointer to the same implementation:
+# pngtools' updateCrc() is written in its own style (spaces inside the
+# parentheses, the brace on its own line, a comment, 255 for 0xFF) and
+# still has the template's hash, since formatting, comments and a
+# literal's spelling are not part of it.
+source gitlab.com/acme/pngtools
+npm @acme/pngtools
+versions 0.4.1
+module src/png/crc.js
+function updateCrc
+loop 0
+template 5cec346b40f6
+bind v001=p v002=start v003=stop v004=running v005=lookup v006=bytes
+# Notes: CRC_TABLE comes from ./tables.js (an import), reached through the
+# local `lookup`, so the slot is a local and the kernel checks the table's
+# contents on each call like any other. No new Aether, no new review of
+# Aether: only this binding, and pngtools' own tests run both ways.

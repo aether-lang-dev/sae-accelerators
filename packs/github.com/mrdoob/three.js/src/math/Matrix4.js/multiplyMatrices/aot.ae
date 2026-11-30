@@ -1,0 +1,33 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-FileCopyrightText: 2010-2025 three.js authors
+// SPDX-License-Identifier: MIT
+// three's Matrix4.prototype.multiplyMatrices(a, b): this.elements =
+// a.elements x b.elements (column-major 4x4).
+//
+// io array 0 (inputs, meta.txt spec): a.elements at 0..15, b.elements at
+// 16..31. Array 1 (outputs): this.elements, 0..15. Element (row r, column
+// c) is ((a[r]*b[4c] + a[r+4]*b[4c+1]) + a[r+8]*b[4c+2]) + a[r+12]*b[4c+3]:
+// the JavaScript's operations in its order, each product rounded before it
+// is added (built with -ffp-contract=off), so bit-identical.
+//
+// Portions Copyright 2010-2025 three.js authors (MIT): the computation is
+// three.js's src/math/Matrix4.js multiplyMatrices, transcribed.
+import io
+
+route(h: io.Io) -> int {
+    c = 0
+    while c < 4 {
+        r = 0
+        while r < 4 {
+            b = 16 + 4 * c
+            s = io.f64(h, 0, r) * io.f64(h, 0, b)
+            s = s + io.f64(h, 0, r + 4) * io.f64(h, 0, b + 1)
+            s = s + io.f64(h, 0, r + 8) * io.f64(h, 0, b + 2)
+            s = s + io.f64(h, 0, r + 12) * io.f64(h, 0, b + 3)
+            io.set_f64(h, 1, r + 4 * c, s)
+            r = r + 1
+        }
+        c = c + 1
+    }
+    return 0
+}

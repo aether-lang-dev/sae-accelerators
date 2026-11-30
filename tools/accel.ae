@@ -1,0 +1,690 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-License-Identifier: MIT
+// accel: the build step of sae-accelerators.
+//
+//   accel hash <module.js>
+//       every function the marker could find in a module, a JSON line each:
+//       its name (Class.method or function), content hash, whether it can
+//       be routed and why not.
+//   accel build --deps <deps.txt> --out <dir> <pack meta.txt>...
+//       deps.txt has a line per package the app uses: `id version root`,
+//       where id is the package's npm name (the lockfile's view) or its
+//       source (github.com/mrdoob/three.js), and root is the unpacked
+//       package. A pack's meta.txt names both (`source`, and `npm` when it is
+//       on npm) and the versions it was made for. For each meta.txt the app's
+//       packages match, the function it names is hashed in the package's
+//       own module and, when the hash is the route's, marked:
+//       <dir>/<source>/ is the package with its marked modules, ready for
+//       the bundler; <dir>/routes.ae is the route table the app links
+//       (import it, call routes.install(q)), with the routes' Aether copied
+//       beside it under generated names (<dir>/accel_routes/), since a
+//       source path (github.com/..., Matrix4.js) is no Aether import path;
+//       <dir>/report.txt says what was applied and what was skipped, and why.
+import contrib.quickjs
+import std.fs
+import std.os
+import std.string
+import std.cryptography
+
+extern exit(code: int)
+
+const ABI = "accel-abi 0"
+
+die(msg: string) { println("accel: ${msg}"); exit(1) }
+
+sha_(s: string) -> string {
+    h, err = cryptography.sha256_hex(string.bytes(s)[0..string.length(s)])
+    if err != "" { die("sha256: ${err}") }
+    return h
+}
+
+engine_() -> ptr {
+    q = quickjs.runtime(262144, 0)
+    sh = quickjs.function(q, "__sha256", 1, |q: ptr, this_h: int, args: int| {
+        return quickjs.new_string(q, sha_(quickjs.arg_string(q, args, 0)))
+    })
+    quickjs.set_global(q, "__sha256", sh)
+    quickjs.release(q, sh)
+    load_(q, "third_party/acorn/acorn.js")
+    load_(q, "tools/js/accel.js")
+    return q
+}
+
+load_(q: ptr, path: string) {
+    text, err = fs.read(path)
+    if err != "" { die("${path}: ${err} (run accel from the repository's root)") }
+    v, e = quickjs.eval(q, text, path)
+    if e != "" { die("${path}: ${e}") }
+    quickjs.release(q, v)
+}
+
+// Calls accelTool.<fn>(...args) with JSON in and JSON out.
+call_(q: ptr, fn: string, args_json: string) -> string {
+    v, e = quickjs.eval(q, "JSON.stringify(accelTool.${fn}(...${args_json}))", "call")
+    if e != "" { die(e) }
+    s, e2 = quickjs.to_string(q, v)
+    quickjs.release(q, v)
+    if e2 != "" { die(e2) }
+    return s
+}
+
+json_str_(q: ptr, s: string) -> string {
+    h = quickjs.new_string(q, s)
+    j = quickjs.to_json(q, h)
+    quickjs.release(q, h)
+    return j
+}
+
+// A field of a JSON value, by a JavaScript expression on `x`.
+pick_(q: ptr, json: string, expr: string) -> string {
+    v, e = quickjs.eval(q, "(() => { const x = ${json}; return String(${expr}); })()", "pick")
+    if e != "" { die(e) }
+    s, _e = quickjs.to_string(q, v)
+    quickjs.release(q, v)
+    return s
+}
+
+// A command's standard output (through a file: os.system is what there is).
+capture_(cmd: string) -> string {
+    tmp = "/tmp/accel-capture-${os.getpid()}.txt"
+    _r = os.system("${cmd} > '${tmp}' 2>/dev/null")
+    text, _e = fs.read(tmp)
+    _d = os.system("rm -f '${tmp}'")
+    return text
+}
+
+// A template's kernel spec: `kernel`, then every `kspec ...` line.
+kspec_all_(text: string) -> string {
+    all = manifest_all_(text, "kspec")
+    return "kernel\n${all}"
+}
+
+// Copies a kernel or route into the build, checked and sealed
+// (accelTool.prepareKernel); "" or why not.
+copy_kernel_(q: ptr, from: string, to: string) -> string {
+    text, err = fs.read(from)
+    if err != "" { return "${from}: ${err}" }
+    res = call_(q, "prepareKernel", "[${json_str_(q, text)}]")
+    why = pick_(q, res, "x.problems.join('\\n  ')")
+    if why != "" { return "${from} is refused:\n  ${why}" }
+    werr = fs.write(to, "${sealed_header_(text)}${pick_(q, res, "x.text")}")
+    if werr != "" { return werr }
+    return gate_(to)
+}
+
+// The capability-empty compile: the sealed kernel built as a library with
+// no --with, against runtime/gate's io (signatures only). The compiler
+// refuses fs, net, os, dl, ipc, contrib.host and the kernel's own externs,
+// and enforces the seal. "" or the compiler's complaint.
+gate_(path: string) -> string {
+    log = "/tmp/accel-gate-${os.getpid()}.log"
+    rc = os.system("ae build --emit=lib --lib runtime/gate '${path}' -o /tmp/accel-gate-${os.getpid()}.lib > '${log}' 2>&1")
+    text, _e = fs.read(log)
+    _d = os.system("rm -f '${log}' /tmp/accel-gate-${os.getpid()}.lib")
+    if rc != 0 { return "${path} fails the capability-empty compile:\n${text}" }
+    return ""
+}
+
+// The sealing rules' version: part of every binary key (docs/binary-key.md).
+// Bump it whenever prepareKernel's output for the same aot.ae could change.
+const SEAL = "1"
+// The flags every aot.ae unit is compiled with (docs/reproducible-builds.md).
+const UNIT_FLAGS = "ae build --emit=obj --with=extern -O2 -g0 -ffp-contract=off"
+
+// An aot.ae's name wherever it is compiled: a_ and the first 16 hex of the
+// SHA-256 of its bytes. The same source has the same name in every build,
+// app and checkout, so generated symbols do too.
+aot_name_(path: string) -> string {
+    text, err = fs.read(path)
+    if err != "" { die("${path}: ${err}") }
+    return "a_${string.string_substring(sha_(text), 0, 16)}"
+}
+
+// The first line of a sealed copy: which source it is, by hash, never by
+// path (a path differs between checkouts).
+sealed_header_(source: string) -> string {
+    return "// SEALED by accel (seal ${SEAL}) from an aot.ae of sha256 ${sha_(source)}\n"
+}
+
+// A binary key's canonical text (docs/binary-key.md), for the aot.ae in
+// dir, on this machine.
+key_text_(dir: string) -> string {
+    src, err = fs.read("${dir}/aot.ae")
+    if err != "" { die("${dir}/aot.ae: ${err}") }
+    ioh, e1 = fs.read("runtime/io/accel_io.h")
+    iom, e2 = fs.read("runtime/io/module.ae")
+    if e1 != "" || e2 != "" { die("runtime/io: run accel from the repository's root") }
+    aev = string.string_trim(capture_("ae version 2>/dev/null | head -1 | awk '{print $2}'"))
+    // ACCEL_TARGET (an `ae build --target` triple) compiles through zig cc,
+    // with zig's own C headers: the compiler is zig, the target the triple.
+    xt = os.getenv("ACCEL_TARGET")
+    ccv = ""
+    tgt = ""
+    flags = UNIT_FLAGS
+    if xt != null && xt != "" {
+        ccv = "zig ${string.string_trim(capture_("zig version 2>/dev/null"))}"
+        tgt = xt
+        flags = "${UNIT_FLAGS} --target ${xt}"
+    } else {
+        ccv = string.string_trim(capture_("cc --version 2>/dev/null | head -1"))
+        tgt = string.string_trim(capture_("cc -dumpmachine 2>/dev/null"))
+    }
+    return "accel-binary-key 1\nsource ${sha_(src)}\nseal ${SEAL}\nio ${sha_("${ioh}\n${iom}")}\nabi ${ABI}\naether ${aev}\ncc ${ccv}\ntarget ${tgt}\nflags ${flags}\n"
+}
+
+// The kernels an aot.ae defines that a route table calls: its meta.txt's
+// `kernel` lines, or `route` for a plain route.
+kernels_of_(dir: string) -> string {
+    meta, err = fs.read("${dir}/meta.txt")
+    if err != "" { die("${dir}/meta.txt: ${err}") }
+    ks = manifest_all_(meta, "kernel")
+    if ks == "" { return "route\n" }
+    return ks
+}
+
+// accel key <dir>: the binary key of the aot.ae in a pack or template
+// directory, on this machine: its canonical text, then `key <sha256>`.
+run_key(argc: int) {
+    if argc < 3 { die("usage: accel key <pack or template dir>") }
+    t = key_text_(os.args_get(2))
+    print(t)
+    println("key ${sha_(t)}")
+}
+
+// accel unit <dir> <out>: the compile unit of a pack's or template's
+// aot.ae, ready for tools/build_unit.sh: out/accel_routes/a_<h>.ae (the
+// sealed copy), out/io/ (the facade), out/unit.ae (one exported entry,
+// accel_<h>_<kernel>, a kernel), out/EXPORTS, out/KEY.
+run_unit(argc: int) {
+    if argc < 4 { die("usage: accel unit <pack or template dir> <out dir>") }
+    dir = os.args_get(2)
+    out = os.args_get(3)
+    q = engine_()
+    an = aot_name_("${dir}/aot.ae")
+    _m = os.system("rm -rf '${out}' && mkdir -p '${out}/accel_routes' '${out}/io' && cp runtime/io/accel_io.h runtime/io/module.ae '${out}/io/'")
+    cerr = copy_kernel_(q, "${dir}/aot.ae", "${out}/accel_routes/${an}.ae")
+    if cerr != "" { die(cerr) }
+    h = string.string_substring(an, 2, string.length(an))
+    unit = "// SPDX-FileCopyrightText: 2026 Aether language developers and contributors\n// SPDX-License-Identifier: MIT\n// GENERATED by accel unit: the compile unit of an aot.ae (${an}).\nimport io\nimport accel_routes.${an} as k\n"
+    exported_names = ""
+    kl = string.string_split(kernels_of_(dir), "\n")
+    i = 0
+    while i < string.string_array_size(kl) {
+        kn = string.string_trim(string.string_array_get(kl, i))
+        i = i + 1
+        if kn == "" { continue }
+        unit = "${unit}accel_${h}_${kn}(p: ptr) -> int { return k.${kn}(p as io.Io) }\n"
+        exported_names = "${exported_names}accel_${h}_${kn}\n"
+    }
+    string.string_array_free(kl)
+    w1 = fs.write("${out}/unit.ae", unit)
+    w2 = fs.write("${out}/EXPORTS", exported_names)
+    kt = key_text_(dir)
+    w3 = fs.write("${out}/KEY", "${kt}key ${sha_(kt)}\n")
+    if w1 != "" || w2 != "" || w3 != "" { die("writing ${out}") }
+    println("${out}: ${an}, key ${sha_(kt)}")
+}
+
+// accel orig <module.js> <function>: the function as the module has it, as a
+// pack's orig.js (a method inside a bare class of its name).
+run_orig(argc: int) {
+    if argc < 4 { die("usage: accel orig <module.js> <Class.method | function>") }
+    src, err = fs.read(os.args_get(2))
+    if err != "" { die(err) }
+    q = engine_()
+    o = call_(q, "origOf", "[${json_str_(q, src)}, ${json_str_(q, os.args_get(3))}]")
+    v, e = quickjs.eval(q, "JSON.parse(${json_str_(q, o)})", "orig")
+    if e != "" { die(e) }
+    text, _e = quickjs.to_string(q, v)
+    quickjs.release(q, v)
+    if text == "" { die("no ${os.args_get(3)} in ${os.args_get(2)}") }
+    print(text)
+}
+
+dirname_(p: string) -> string {
+    i = string.length(p) - 1
+    while i > 0 && string.char_at(p, i) != 47 { i = i - 1 }
+    if i <= 0 { return "." }
+    return string.string_substring(p, 0, i)
+}
+
+basename_(p: string) -> string {
+    i = string.length(p) - 1
+    while i >= 0 && string.char_at(p, i) != 47 { i = i - 1 }
+    return string.string_substring(p, i + 1, string.length(p))
+}
+
+// accel vet <kernel.ae>: the scan's verdict, then the sealed text (what the
+// build would compile), then the capability-empty compile's.
+run_vet(argc: int) {
+    if argc < 3 { die("usage: accel vet <kernel.ae>") }
+    path = os.args_get(2)
+    text, err = fs.read(path)
+    if err != "" { die("${path}: ${err}") }
+    q = engine_()
+    res = call_(q, "prepareKernel", "[${json_str_(q, text)}]")
+    why = pick_(q, res, "x.problems.join('\\n  ')")
+    if why != "" { println("refused:\n  ${why}"); exit(1) }
+    tmp = "/tmp/accel-vet-${os.getpid()}.ae"
+    _w = fs.write(tmp, pick_(q, res, "x.text"))
+    g = gate_(tmp)
+    _d = os.system("rm -f '${tmp}'")
+    if g != "" { println(g); exit(1) }
+    println("ok: ${path} passes the scan, the seal and the capability-empty compile")
+}
+
+// Copies a file; "" or why not.
+copy_(from: string, to: string) -> string {
+    text, err = fs.read(from)
+    if err != "" { return "${from}: ${err}" }
+    return fs.write(to, "// COPIED by `accel build` from ${from}\n${text}")
+}
+
+run_loops(argc: int) {
+    if argc < 3 { die("usage: accel loops <module.js>") }
+    path = os.args_get(2)
+    src, err = fs.read(path)
+    if err != "" { die("${path}: ${err}") }
+    q = engine_()
+    v, e = quickjs.eval(q, "accelTool.loops(${json_str_(q, src)}).map((l) => JSON.stringify({fn: l.fn, loop: l.loop, hash: l.hash, slots: l.slots, kinds: l.kinds, text: l.text})).join('\\n')", "loops")
+    if e != "" { die(e) }
+    out, _e = quickjs.to_string(q, v)
+    quickjs.release(q, v)
+    println(out)
+    quickjs.dispose(q)
+}
+
+run_hash(argc: int) {
+    if argc < 3 { die("usage: accel hash <module.js>") }
+    path = os.args_get(2)
+    src, err = fs.read(path)
+    if err != "" { die("${path}: ${err}") }
+    q = engine_()
+    out = call_(q, "list", "[${json_str_(q, src)}]")
+    n_s = pick_(q, out, "x.length")
+    n, _ne = string.to_int(n_s)
+    i = 0
+    while i < n {
+        println(pick_(q, out, "JSON.stringify(x[${i}])"))
+        i = i + 1
+    }
+    quickjs.dispose(q)
+}
+
+// One manifest's fields, read the simple way: `key value` lines, `spec`
+// lines kept in order.
+manifest_(text: string, key: string) -> string {
+    lines = string.string_split(text, "\n")
+    n = string.string_array_size(lines)
+    out = ""
+    i = 0
+    while i < n {
+        l = string.string_trim(string.string_array_get(lines, i))
+        if string.starts_with(l, "${key} ") == 1 && out == "" {
+            out = string.string_trim(string.string_substring(l, string.length(key) + 1, string.length(l)))
+        }
+        i = i + 1
+    }
+    string.string_array_free(lines)
+    return out
+}
+
+// Every `key value` line's value, in order, a line each.
+manifest_all_(text: string, key: string) -> string {
+    lines = string.string_split(text, "\n")
+    n = string.string_array_size(lines)
+    out = ""
+    i = 0
+    while i < n {
+        l = string.string_trim(string.string_array_get(lines, i))
+        if string.starts_with(l, "${key} ") == 1 {
+            out = "${out}${string.string_trim(string.string_substring(l, string.length(key) + 1, string.length(l)))}\n"
+        }
+        i = i + 1
+    }
+    string.string_array_free(lines)
+    return out
+}
+
+// A kernel's spec: `kernel`, then its `kspec <name> ...` lines.
+kspec_(text: string, name: string) -> string {
+    all = manifest_all_(text, "kspec")
+    lines = string.string_split(all, "\n")
+    n = string.string_array_size(lines)
+    out = "kernel\n"
+    i = 0
+    while i < n {
+        l = string.string_array_get(lines, i)
+        if string.starts_with(l, "${name} ") == 1 {
+            out = "${out}${string.string_substring(l, string.length(name) + 1, string.length(l))}\n"
+        }
+        i = i + 1
+    }
+    string.string_array_free(lines)
+    return out
+}
+
+spec_(text: string) -> string {
+    lines = string.string_split(text, "\n")
+    n = string.string_array_size(lines)
+    out = ""
+    i = 0
+    while i < n {
+        l = string.string_trim(string.string_array_get(lines, i))
+        if string.starts_with(l, "spec ") == 1 {
+            out = "${out}${string.string_substring(l, 5, string.length(l))}\n"
+        }
+        i = i + 1
+    }
+    string.string_array_free(lines)
+    return out
+}
+
+// The deps file's root for a package at a version, or "" when the app does
+// not have it; `*` in versions takes any. A deps line names the package by
+// its source or by its npm name.
+dep_root_(deps: string, source: string, npm: string, versions: string) -> string {
+    lines = string.string_split(deps, "\n")
+    n = string.string_array_size(lines)
+    root = ""
+    i = 0
+    while i < n {
+        l = string.string_trim(string.string_array_get(lines, i))
+        parts = string.string_split(l, " ")
+        id = ""
+        if string.string_array_size(parts) >= 3 { id = string.string_array_get(parts, 0) }
+        if id != "" && (id == source || (npm != "" && id == npm)) {
+            v = string.string_array_get(parts, 1)
+            vs = " ${versions} "
+            if versions == "*" || string.contains(vs, " ${v} ") == 1 {
+                root = string.string_array_get(parts, 2)
+            }
+        }
+        string.string_array_free(parts)
+        i = i + 1
+    }
+    string.string_array_free(lines)
+    return root
+}
+
+run_build(argc: int) {
+    deps_path = ""
+    out = ""
+    tdir = ""
+    manifests = ""
+    nman = 0
+    i = 2
+    while i < argc {
+        a = os.args_get(i)
+        if a == "--deps" && i + 1 < argc { deps_path = os.args_get(i + 1); i = i + 2 }
+        else if a == "--out" && i + 1 < argc { out = os.args_get(i + 1); i = i + 2 }
+        else if a == "--templates" && i + 1 < argc { tdir = os.args_get(i + 1); i = i + 2 }
+        else { manifests = "${manifests}${a}\n"; nman = nman + 1; i = i + 1 }
+    }
+    if deps_path == "" || out == "" { die("usage: accel build --deps <deps.txt> --out <dir> <meta.txt>...") }
+    deps, derr = fs.read(deps_path)
+    if derr != "" { die("${deps_path}: ${derr}") }
+    q = engine_()
+    _m = fs.mkdir_p(out)
+
+    // Pass 1: which routes apply. Each applied one gets the next index.
+    report = ""
+    imports = ""
+    table = ""
+    specs = ""
+    marks_js = "const marks = new Map();\n"
+    copied = ""
+    nsel = 0
+    nshell = 0
+    imported = ""
+    index_of = ""
+    _rr = os.system("rm -rf '${out}/accel_routes' && mkdir -p '${out}/accel_routes'")
+    list = string.string_split(manifests, "\n")
+    k = 0
+    while k < string.string_array_size(list) {
+        mpath = string.string_array_get(list, k)
+        k = k + 1
+        if mpath == "" { continue }
+        mtext, merr = fs.read(mpath)
+        if merr != "" { die("${mpath}: ${merr}") }
+        pkg = manifest_(mtext, "source")
+        npm = manifest_(mtext, "npm")
+        if pkg == "" { die("${mpath}: no `source` line") }
+        versions = manifest_(mtext, "versions")
+        modpath = manifest_(mtext, "module")
+        fname = manifest_(mtext, "function")
+        want = manifest_(mtext, "hash")
+        spec = spec_(mtext)
+        dir = dirname_(mpath)
+        shell_file = manifest_(mtext, "shell")
+        // A shell is the package's own text, copied: it may be stored here
+        // only under the package's licence, named (README, Licensing).
+        lic = manifest_(mtext, "license")
+        if shell_file != "" && (lic == "" || lic == "UNLICENSED" || lic == "NONE" || lic == "UNKNOWN") {
+            die("${mpath}: a shell copies ${pkg}'s own text, so it needs that package's licence: a `license <SPDX id>` line (copying from an UNLICENSED package is not allowed)")
+        }
+        rfile = "aot.ae"
+        rtext, rerr = fs.read("${dir}/${rfile}")
+        if rerr != "" { die("${dir}/${rfile}: ${rerr}") }
+        shell_text = ""
+        if shell_file != "" {
+            st, sterr = fs.read("${dir}/${shell_file}")
+            if sterr != "" { die("${dir}/${shell_file}: ${sterr}") }
+            shell_text = st
+        }
+        id = sha_("${ABI}\n${mtext}\n${rtext}\n${shell_text}")
+        root = dep_root_(deps, pkg, npm, versions)
+        label = "${pkg} ${modpath} ${fname} (route ${string.string_substring(id, 0, 12)})"
+        if root == "" { report = "${report}skipped  ${label}: the app has no ${pkg} (npm ${npm}) at ${versions}\n"; continue }
+        src, serr = fs.read("${root}/${modpath}")
+        if serr != "" { report = "${report}skipped  ${label}: ${root}/${modpath}: ${serr}\n"; continue }
+        fns = call_(q, "list", "[${json_str_(q, src)}]")
+        got = pick_(q, fns, "(x.find((f) => f.name === ${json_str_(q, fname)}) || {}).hash || ''")
+        why = pick_(q, fns, "(x.find((f) => f.name === ${json_str_(q, fname)}) || {}).why || ''")
+        if got == "" { report = "${report}skipped  ${label}: no ${fname} in ${modpath}\n"; continue }
+        if got != want {
+            report = "${report}skipped  ${label}: ${fname} hashes ${string.string_substring(got, 0, 12)} here, the route was made for ${string.string_substring(want, 0, 12)}\n"
+            continue
+        }
+        if why != "" { report = "${report}skipped  ${label}: ${why}\n"; continue }
+        // orig.js, where the pack keeps one, must still be exactly the
+        // function the package has.
+        if fs.exists("${dir}/orig.js") == 1 {
+            otext, _oe = fs.read("${dir}/orig.js")
+            same = pick_(q, "null", "accelTool.sameAsOrig(${json_str_(q, src)}, ${json_str_(q, otext)}, ${json_str_(q, fname)})")
+            if same != "true" { die("${dir}/orig.js is not ${fname} as ${pkg}'s ${modpath} has it") }
+        }
+        key = json_str_(q, "${pkg}\t${root}\t${modpath}")
+        if shell_file == "" {
+            idx = nsel
+            nsel = nsel + 1
+            report = "${report}applied  ${label} as route ${idx}\n"
+            an = aot_name_("${dir}/aot.ae")
+            if string.contains(imported, "|${an}|") == 0 {
+                cpe = copy_kernel_(q, "${dir}/aot.ae", "${out}/accel_routes/${an}.ae")
+                if cpe != "" { die(cpe) }
+                imports = "${imports}import accel_routes.${an} as ${an}\n"
+                imported = "${imported}|${an}|"
+            }
+            index_of = "${index_of}    if target == ${json_str_(q, "${pkg} ${modpath} ${fname}")} { return ${idx} }\n"
+            table = "${table}    if idx == ${idx} { return ${an}.route(inp as io.Io) }\n"
+            specs = "${specs}    why = accel.spec(q, ${idx}, ${json_str_(q, label)}, ${json_str_(q, spec)})\n    if why != \"\" { return \"route ${idx}: ${'$'}{why}\" }\n"
+            marks_js = "${marks_js}(marks.get(${key}) || marks.set(${key}, []).get(${key})).push({name: ${json_str_(q, fname)}, hash: ${json_str_(q, want)}, index: ${idx}});\n"
+        } else {
+            // A shell route: each of its kernels gets the next index; the
+            // shell's __AE_KERNEL_<name> become those, __AE_REFS its refs.
+            sidx = nshell
+            nshell = nshell + 1
+            refs_var = "__ae_refs_${sidx}"
+            an = aot_name_("${dir}/aot.ae")
+            if string.contains(imported, "|${an}|") == 0 {
+                cpk = copy_kernel_(q, "${dir}/aot.ae", "${out}/accel_routes/${an}.ae")
+                if cpk != "" { die(cpk) }
+                imports = "${imports}import accel_routes.${an} as ${an}\n"
+                imported = "${imported}|${an}|"
+            }
+            body = string.string_replace_all(shell_text, "__AE_REFS", refs_var)
+            knames = manifest_all_(mtext, "kernel")
+            kl = string.string_split(knames, "\n")
+            ki = 0
+            kdesc = ""
+            while ki < string.string_array_size(kl) {
+                kn = string.string_array_get(kl, ki)
+                ki = ki + 1
+                if kn == "" { continue }
+                kidx = nsel
+                nsel = nsel + 1
+                body = string.string_replace_all(body, "__AE_KERNEL_${kn}", "${kidx}")
+                table = "${table}    if idx == ${kidx} { return ${an}.${kn}(inp as io.Io) }\n"
+                kspec = kspec_(mtext, kn)
+                specs = "${specs}    why = accel.spec(q, ${kidx}, ${json_str_(q, "${label} kernel ${kn}")}, ${json_str_(q, kspec)})\n    if why != \"\" { return \"kernel ${kidx}: ${'$'}{why}\" }\n"
+                kdesc = "${kdesc} ${kn}=${kidx}"
+                index_of = "${index_of}    if target == ${json_str_(q, "${pkg} ${modpath} ${fname} kernel ${kn}")} { return ${kidx} }\n"
+            }
+            string.string_array_free(kl)
+            report = "${report}applied  ${label} as a shell, kernels${kdesc}\n"
+            refs_lines = manifest_all_(mtext, "ref")
+            refs_json = pick_(q, json_str_(q, refs_lines), "JSON.stringify(x.split('\\n').filter((l) => l))")
+            marks_js = "${marks_js}(marks.get(${key}) || marks.set(${key}, []).get(${key})).push({name: ${json_str_(q, fname)}, hash: ${json_str_(q, want)}, shell: ${json_str_(q, body)}, refsVar: ${json_str_(q, refs_var)}, refs: ${refs_json}});\n"
+        }
+    }
+    string.string_array_free(list)
+
+    // Pass 2: mark each module that has routes, in a copy of its package.
+    v, e = quickjs.eval(q, "${marks_js}globalThis.__marks = [...marks.entries()].map(([k, v]) => [k, JSON.stringify(v)]); __marks.length", "marks")
+    if e != "" { die(e) }
+    nmods = quickjs.to_int(q, v)
+    quickjs.release(q, v)
+    j = 0
+    while j < nmods {
+        key = pick_(q, "null", "__marks[${j}][0]")
+        mk = pick_(q, "null", "__marks[${j}][1]")
+        parts = string.string_split(key, "\t")
+        pkg = string.string_array_get(parts, 0)
+        root = string.string_array_get(parts, 1)
+        modpath = string.string_array_get(parts, 2)
+        if string.contains(copied, "|${pkg}|") == 0 {
+            _rm = os.system("rm -rf '${out}/${pkg}' && mkdir -p '${out}/${pkg}' && cp -R '${root}/.' '${out}/${pkg}/'")
+            copied = "${copied}|${pkg}|"
+        }
+        src, _se = fs.read("${root}/${modpath}")
+        res = call_(q, "mark", "[${json_str_(q, src)}, ${mk}]")
+        missed = pick_(q, res, "x.missed.join('; ')")
+        if missed != "" { die("marking ${modpath}: ${missed}") }
+        text = pick_(q, res, "x.text")
+        werr = fs.write("${out}/${pkg}/${modpath}", text)
+        if werr != "" { die("${out}/${pkg}/${modpath}: ${werr}") }
+        string.string_array_free(parts)
+        j = j + 1
+    }
+
+    // Pass 3: templates. Each template gets one kernel index, whatever
+    // number of packages has its loop; every .js module of every package
+    // is scanned (the marked copy where pass 2 made one).
+    if tdir != "" {
+        tlist_txt = capture_("find '${tdir}' -name meta.txt | sort")
+        tl = string.string_split(tlist_txt, "\n")
+        temps_js = "globalThis.__temps = {};\n"
+        nt = 0
+        ti = 0
+        while ti < string.string_array_size(tl) {
+            tpath = string.string_array_get(tl, ti)
+            ti = ti + 1
+            if tpath == "" { continue }
+            ttext, terr = fs.read(tpath)
+            if terr != "" { die("${tpath}: ${terr}") }
+            tdir1 = dirname_(tpath)
+            th = manifest_(ttext, "hash")
+            // The template's orig.js (its loop, the slots as names) must hash
+            // to the hash meta.txt gives, and the directory is named by it.
+            otext, oerr = fs.read("${tdir1}/orig.js")
+            if oerr != "" { die("${tdir1}/orig.js: ${oerr} (a template keeps its loop there)") }
+            oh = pick_(q, "null", "accelTool.templateHashOf(${json_str_(q, otext)})")
+            if oh != th { die("${tdir1}/orig.js hashes ${string.string_substring(oh, 0, 12)}, meta.txt says ${string.string_substring(th, 0, 12)}") }
+            if string.starts_with(th, basename_(tdir1)) == 0 { die("${tdir1}: a template's directory is named by its hash (${string.string_substring(th, 0, 12)})") }
+            tname = manifest_(ttext, "name")
+            touts = manifest_(ttext, "out")
+            kname = manifest_(ttext, "kernel")
+            kidx = nsel
+            nsel = nsel + 1
+            an = aot_name_("${tdir1}/aot.ae")
+            if string.contains(imported, "|${an}|") == 0 {
+                cpt = copy_kernel_(q, "${tdir1}/aot.ae", "${out}/accel_routes/${an}.ae")
+                if cpt != "" { die(cpt) }
+                imports = "${imports}import accel_routes.${an} as ${an}\n"
+                imported = "${imported}|${an}|"
+            }
+            table = "${table}    if idx == ${kidx} { return ${an}.${kname}(inp as io.Io) }\n"
+            kspec = kspec_all_(ttext)
+            specs = "${specs}    why = accel.spec(q, ${kidx}, ${json_str_(q, "template ${tname}")}, ${json_str_(q, kspec)})\n    if why != \"\" { return \"template ${kidx}: ${'$'}{why}\" }\n"
+            index_of = "${index_of}    if target == ${json_str_(q, "template ${tname}")} { return ${kidx} }\n"
+            temps_js = "${temps_js}__temps[${json_str_(q, th)}] = {index: ${kidx}, name: ${json_str_(q, tname)}, outs: ${json_str_(q, touts)}.split(' ').filter((x) => x)};\n"
+            nt = nt + 1
+        }
+        string.string_array_free(tl)
+        tv, te = quickjs.eval(q, temps_js, "temps")
+        if te != "" { die(te) }
+        quickjs.release(q, tv)
+        dl = string.string_split(deps, "\n")
+        di = 0
+        while di < string.string_array_size(dl) {
+            dline = string.string_trim(string.string_array_get(dl, di))
+            di = di + 1
+            dp = string.string_split(dline, " ")
+            if string.string_array_size(dp) < 3 { string.string_array_free(dp); continue }
+            did = string.string_array_get(dp, 0)
+            droot = string.string_array_get(dp, 2)
+            string.string_array_free(dp)
+            // Work in the package's copy under out/, made now if pass 2 did not.
+            if string.contains(copied, "|${did}|") == 0 {
+                _cp = os.system("rm -rf '${out}/${did}' && mkdir -p '${out}/${did}' && cp -R '${droot}/.' '${out}/${did}/'")
+                copied = "${copied}|${did}|"
+            }
+            files = capture_("cd '${out}/${did}' && find . -name '*.js' -not -path '*/node_modules/*' | sort")
+            fl = string.string_split(files, "\n")
+            fi = 0
+            while fi < string.string_array_size(fl) {
+                rel = string.string_array_get(fl, fi)
+                fi = fi + 1
+                if rel == "" { continue }
+                fpath = "${out}/${did}/${string.string_substring(rel, 2, string.length(rel))}"
+                ftext, ferr = fs.read(fpath)
+                if ferr != "" { continue }
+                if string.contains(ftext, "for") == 0 && string.contains(ftext, "while") == 0 { continue }
+                res = call_(q, "applyTemplates", "[${json_str_(q, ftext)}, __temps, \"__ae_loop_out\"]")
+                na = pick_(q, res, "x.applied.length")
+                nmiss = pick_(q, res, "x.missed.length")
+                if na == "0" && nmiss == "0" { continue }
+                lines = pick_(q, res, "x.applied.map((a) => 'applied  ' + ${json_str_(q, did)} + ' ' + ${json_str_(q, string.string_substring(rel, 2, string.length(rel)))} + ' ' + a.fn + ' loop ' + a.loop + ': template ' + __temps[a.hash].name + ' (' + a.slots.map((s, i) => 'v' + String(i + 1).padStart(3, '0') + '=' + s).join(' ') + ')').concat(x.missed.map((m) => 'skipped  ' + ${json_str_(q, did)} + ' ' + m)).join('\\n') + '\\n'")
+                report = "${report}${lines}"
+                if na != "0" {
+                    wt = fs.write(fpath, pick_(q, res, "x.text"))
+                    if wt != "" { die(wt) }
+                }
+            }
+            string.string_array_free(fl)
+        }
+    }
+
+    gen = "// GENERATED by `accel build` (tools/accel.ae): the routes this app's\n// packages take. Link it and call install(q) on each runtime.\nimport runtime as accel\nimport io\n${imports}\nroute_table(idx: int, inp: ptr, out: ptr) -> int {\n${table}    return 1\n}\n\n// \"\" when every route is installed, else why not.\ninstall(q: ptr) -> string {\n    rc = accel.install(q, ${nsel}, route_table as fn(int, ptr, ptr) -> int)\n    if rc != 0 { return \"__ae_route is already installed on this runtime\" }\n    why = \"\"\n${specs}    return \"\"\n}\n\ncount() -> int { return ${nsel} }\n\n// A route's index, by \"<source> <module> <function>\" (a kernel's: then\n// \" kernel <name>\"); -1 when this build did not apply it.\nindex_of(target: string) -> int {\n${index_of}    return -1\n}\n"
+    w1 = fs.write("${out}/routes.ae", gen)
+    if w1 != "" { die(w1) }
+    w2 = fs.write("${out}/report.txt", report)
+    if w2 != "" { die(w2) }
+    print(report)
+    quickjs.dispose(q)
+}
+
+main() {
+    argc = os.args_count()
+    if argc < 2 { die("usage: accel hash <module.js> | accel loops <module.js> | accel orig <module.js> <function> | accel vet <aot.ae> | accel build --deps <deps.txt> --out <dir> [--templates <dir>] <meta.txt>...") }
+    cmd = os.args_get(1)
+    if cmd == "hash" { run_hash(argc); return }
+    if cmd == "loops" { run_loops(argc); return }
+    if cmd == "vet" { run_vet(argc); return }
+    if cmd == "orig" { run_orig(argc); return }
+    if cmd == "key" { run_key(argc); return }
+    if cmd == "unit" { run_unit(argc); return }
+    if cmd == "build" { run_build(argc); return }
+    die("unknown command ${cmd}")
+}

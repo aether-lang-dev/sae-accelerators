@@ -1,0 +1,233 @@
+<!-- SPDX-FileCopyrightText: 2026 Aether language developers and contributors -->
+<!-- SPDX-License-Identifier: MIT -->
+# sae-accelerators
+
+Native Aether replacements, **routes**, for hot JavaScript functions in npm
+packages that sae apps use as published. A route takes over one function,
+found by a content hash of its source, and falls back to the JavaScript
+whenever its assumptions do not hold. No JIT and no code generated at run
+time: routes are ordinary Aether, reviewed and checked in, linked into the
+app when it is built.
+
+This repository is the public collection, the way DefinitelyTyped is the
+public collection of `@types`. A package's owner can carry routes itself
+(thrae.js will), and a team keeps routes for its own code in its own
+repository; the format and the tools are the same.
+
+**Status: a working prototype** (2026-11-30). An owner's routes: thrae.js
+carries four for its AeRenderer (in its own `sae-port/accel`), and the
+morph-target horse's whole JavaScript frame goes from 0.96 ms to 0.052 ms
+on the Mac (Node's V8: 0.041 ms), and from 2.31 ms to 0.163 ms on an N100,
+level with V8 there (0.167 ms), every batch byte-identical. Templates: one Aether kernel
+for zlib's CRC-32 loop is found and applied, with no pack written for
+either package, at seven sites in pako and jszip (their own modules and
+their prebuilt bundles): 4 MB in 6.6 ms instead of 66.4 ms (Node's V8:
+8.1 ms). And four routes in three 0.187.0 run end to end: hashed, marked in three's own source, bundled with
+esbuild, linked, and held to the JavaScript bit for bit. Two are plain
+routes (`Matrix4.multiplyMatrices`, `Matrix4.compose`); two are **shell
+routes** (`BufferGeometry.computeVertexNormals`, `normalizeNormals`): the
+function's own JavaScript, its hot loops handed to Aether kernels that work
+on the typed arrays in place. On sae's engine (an Apple M-series Mac):
+
+| | interpreted | routed |
+|---|--:|--:|
+| `computeVertexNormals` on Lucy (100,000 triangles; the spotlight demo's worker) | 163 ms | 0.46 ms |
+| `multiplyMatrices`, 20,000 calls | 10.4 ms | 1.48 ms |
+| `compose`, 20,000 calls | 4.40 ms | 2.16 ms |
+| three's bench, `updateMatrixWorld`, 1,000 objects | 0.90 ms | 0.30 ms |
+| three's bench, `rotate+updateMatrixWorld`, 1,000 objects | 1.21 ms | 0.63 ms |
+
+three's bench's correctness line (every result to 1e-6) is byte-identical
+with the routes and without, and so are Lucy's normals (and they match
+Node's). For scale, Node's V8 JIT takes 3.3 ms for Lucy's normals. It needs an engine change, not yet upstream
+(`JS_GetFastArray`, `JS_GetTypedArrayData`: docs/route-abi.md); until then
+the harnesses build a local copy of `contrib.quickjs` with it.
+
+## Words
+
+- **route**: an Aether function standing in for one JavaScript function.
+- **pack**: a package's routes, under its source's canonical location
+  (`packs/github.com/mrdoob/three.js/...`), one directory per function.
+- **spec**: what a route reads and writes, in a fixed vocabulary the engine
+  owns (`in a.elements f64x16`, `out this.elements f64x16`, `ret this`).
+- **template**: a loop with its names taken out (`v001`, `v002`, ...); its
+  hash finds the same loop in any package, under any names, and one kernel
+  serves every **site**.
+- **shell route**: the function's own JavaScript (its shell), with each hot
+  loop first offered to a **kernel** (Aether, on the typed arrays in place)
+  through `__ae_kernel`, which checks that every method the loop would call
+  is still the original.
+
+  *"Kernel" and "shell" here are borrowed, not exclusive.* A kernel is
+  meant in the numerical and GPU sense (a CUDA kernel, a BLAS kernel, an
+  image filter's convolution kernel): the small inner piece of code that
+  does the arithmetic over arrays. The shell is the code around it, which
+  does the plumbing. Nothing here is an operating-system kernel or a
+  command shell, though this family of projects also works close to real
+  ones (FreeBSD jails, Capsicum, `std.sandbox`), so the words collide
+  there: "a kernel that reaches outside its arrays is disabled" is about an
+  Aether function, not the OS.
+- **marking**: the build rewriting a function the selection names into a
+  stub, `return __ae_route(<index>, this, <fallback>, a, b)`, with the
+  original body kept as the fallback.
+- **selection**: the routes a team takes, curated in its repository.
+
+Shims (Node's `fs`, `Buffer`, `process` and the like) are a different
+thing: they change what is available, where a route must change nothing
+but speed. They will live beside routes in a package's companion pack.
+
+## Read next
+
+- `docs/design.md`: the whole design, and why.
+- `docs/route-abi.md`: the spec vocabulary, the dispatcher's guarantee,
+  and the engine changes it needs.
+- `docs/workflow.md`: finding hot paths, writing a route (usually an LLM),
+  and what must pass before one is merged.
+- `docs/prior-art.md`: what this borrows from, and what is new.
+- `index/README.md`: how routes deleted from HEAD stay reachable.
+- `TODO.md`: open questions and known gaps (TypeScript sources first).
+- `docs/binary-key.md`: what a store files a compiled accelerator under,
+  the same in every store.
+- `docs/reproducible-builds.md`: how an `aot.ae` compiles to the same
+  bytes anywhere, and how two stores check each other.
+
+## Run it
+
+Needs Aether 0.951.0 (`ae`), and esbuild for the bundle test.
+
+```sh
+runtime/engine/build-engine.sh                        # target/engine/qjsx: contrib.quickjs + the engine change
+ae build tools/accel.ae -o target/accel               # the build step
+tools/test_hash.sh                                    # the content hash: what changes it, what does not
+tools/test_kernel_rules.sh                            # what a kernel may not do (after the CRC bundles below)
+
+# The build: three r187's own src, from the three.js checkout's upstream tag.
+S='target/src/github.com/mrdoob/three.js@r187'
+mkdir -p "$S" && git -C ../three.js archive r187 src package.json LICENSE | tar xf - -C "$S"
+printf 'three 0.187.0 %s\n' "$S" > target/deps.txt   # or: github.com/mrdoob/three.js r187 <root>
+target/accel build --deps target/deps.txt --out target/build $(find packs -name meta.txt)
+AETHER_CFLAGS_EXTRA=-ffp-contract=off ae build --lib target/engine:target/build:runtime:. harness/run_js.ae -o target/run_js
+
+# Each route's own test, on the marked bundle with routes and without: identical output.
+ESBUILD=/path/to/esbuild harness/bundles.sh           # three's core, as published and as marked
+for t in $(find packs -name test.js); do harness/difftest.sh "$t"; done
+
+# Lucy's normals, timed, routed and not (harness/lucy.js).
+B='target/build/github.com/mrdoob/three.js'
+for t in "$B" "$S"; do { echo "var LUCY_PLY = '$PWD/../three.js/examples/models/ply/binary/Lucy100k.ply';"; cat "$t/core.js" harness/lucy.js; } > "$t/lucy.js"; done
+target/run_js --stats "$B/lucy.js"; target/run_js --no-routes "$S/lucy.js"
+
+# Templates: pako and jszip (from servirtium-vcr's node_modules), scanned for known loops.
+NM=../servirtium-vcr/javascript/node_modules
+P='target/src/github.com/nodeca/pako@1.0.11'; J='target/src/github.com/Stuk/jszip@v3.10.1'
+mkdir -p "$P" "$J" && cp -R $NM/pako/. "$P/" && cp -R $NM/jszip/. "$J/" && rm -rf "$P/node_modules" "$J/node_modules"
+printf 'github.com/nodeca/pako 1.0.11 %s\ngithub.com/Stuk/jszip 3.10.1 %s\n' "$P" "$J" >> target/deps.txt
+printf 'github.com/aether-lang-dev/sae-accelerators/templates/5cec346b40f6/site 0 templates/5cec346b40f6/site\n' >> target/deps.txt
+target/accel build --deps target/deps.txt --out target/build --templates templates $(find packs -name meta.txt)
+AETHER_CFLAGS_EXTRA=-ffp-contract=off ae build --lib target/engine:target/build:runtime:. harness/run_js.ae -o target/run_js
+ESBUILD=/path/to/esbuild harness/crc-bundles.sh && harness/crctest.sh
+for s in plain marked; do cat target/crc-$s/crc.js harness/crcbench.js > target/crcbench-$s.js; done
+target/run_js target/crcbench-marked.js; target/run_js --no-routes target/crcbench-plain.js
+target/accel loops <module.js>                         # any module's loops, with their templates
+
+# three's own bench on both bundles: its check line byte-identical, then the timings.
+ESBUILD=/path/to/esbuild harness/three-bench.sh
+
+# The first route on its own: 9,013 cases bit for bit, 13 that must fall back, then timings.
+cp ../three.js/sae-port/bench/dist/three-core.js target/
+AETHER_CFLAGS_EXTRA=-ffp-contract=off ae build --lib target/engine:target/build:runtime harness/bench_mat4.ae -o target/bench_mat4
+target/bench_mat4
+```
+
+`-ffp-contract=off` is not optional: without it the C compiler fuses a
+multiply and an add into one instruction, and 3,896 of the 9,013 cases
+differed from the JavaScript in the last bits (on arm64, measured).
+
+## Naming
+
+A package is named by where its source canonically lives, as Go names
+modules, and the path is that place's URL without the scheme. Not by its
+npm name: npm's unscoped names are one flat, first-come namespace, a name
+can change hands (event-stream, 2018), and a package's `repository` field
+is whatever its publisher wrote. The npm name is kept as an alias a
+lockfile can match; what makes a route apply is the content hash, so a
+different package under the same name simply takes no routes.
+
+- `packs/github.com/mrdoob/three.js/`: three.js, upstream (npm `three`).
+- `packs/gitlab.com/<group>/<project>/`: a GitLab-hosted source.
+- `packs/npmjs.com/package/<name>/`, `packs/npmjs.com/package/@scope/name/`: a package
+  published only to npm, with no public source.
+- A team's own code, never published, is named by its repository in the
+  team's own pack repository the same way.
+
+Under that, the path is the module's own path in the package, file name and
+all (`src/math/Matrix4.js/`), then the function (`multiplyMatrices/`).
+A pack's `meta.txt` says `source` (that same name), `npm` (when it is on npm) and
+`versions` (tags and npm versions alike: `r187 0.187.0`), so an app's
+lockfile line can name the package either way. Fixtures carry the tag:
+`fixtures/github.com/mrdoob/three.js@r187/`. A fork that carries its own
+routes (thrae.js, at `github.com/aether-lang-dev/thrae.js`) keeps them in
+its own repository, not here.
+
+Source paths are not Aether import paths (`github.com`, `Matrix4.js`), so
+`accel build` copies each route's Aether into its output under generated
+names (`accel_routes/r3.ae`), and the route table imports those.
+
+## Layout
+
+Every directory under `packs/` and `templates/` holds the same three
+things: `orig.js`, what JavaScript is being replaced; `aot.ae`, the Aether
+written ahead of time to replace it; `meta.txt`, what ties them together.
+`aot.ae` is source: each machine compiles it into its own build cache
+(`target/`, ignored by git), keyed by the sources, the flags and the
+machine's architecture. Nothing compiled is ever committed.
+
+
+| Path | What |
+|---|---|
+| `packs/<source>/<module path>/<function>/` | a route: `meta.txt` (source, npm name, licence, versions, module, function, hash, spec, evidence), `orig.js` (the function as upstream wrote it, which the build checks is still the function), `aot.ae` (the Aether), `shell.js` for a shell route, `test.js` |
+| `templates/<hash12>/` | a template: `orig.js` (its loop, the slots as names: it must hash to the directory's name), `meta.txt` (slots, checks, outs), `aot.ae`, `test.js`, `site/` |
+| `runtime/` | `__ae_route` and `__ae_kernel`: the dispatcher (`accel_route.c`) and its Aether module; `io/` the facade every kernel reaches its arrays through; `gate/` its signatures alone, for the capability-empty compile; `engine/` builds the engine with `JS_GetFastArray` and `JS_GetTypedArrayData` |
+| `tools/accel.ae`, `tools/js/accel.js` | `accel hash`, `accel loops`, `accel vet` and `accel build`: content hashes, templates, matching, marking, the kernel checks (scan, seal, capability-empty compile), the route table |
+| `tools/test_kernel_rules.sh` | hostile kernels, each refused by its layer |
+| `harness/` | `difftest.sh` + `difflib.js` (a route's `test.js`, run routed and not, outputs compared), the first route's own test and timings (`mat4.js`, `bench_mat4.ae`), the end-to-end bench (`three-bench.sh`, `run_js.ae`) |
+| `fixtures/<source>@<tag>/` | upstream sources the tests hash (`github.com/mrdoob/three.js@r187`'s `src/math`, MIT) |
+| `third_party/acorn/` | acorn 8.15.0, the JavaScript parser the hash uses (MIT) |
+| `index/` | target hash → route, append-only (not populated yet) |
+| `docs/profiles/` | what is hot in real apps (the five three.js demos first) |
+
+## Licensing
+
+Every source file says its own licence, in its first lines
+(`SPDX-License-Identifier`, with `SPDX-FileCopyrightText`), following
+REUSE (https://reuse.software). The few files that cannot carry a header
+untouched (unmodified third-party files: three.js's fixtures, acorn; raw
+lane outputs) are covered by `REUSE.toml`, and the licence texts are in
+`LICENSES/`. `python3 tools/check_spdx.py` holds every tracked file to one
+or the other (`reuse lint` checks the same, where it is installed).
+
+- **Our own files** (the tools, the runtime, the harnesses, the docs, every
+  kernel and template written here) are MIT, copyright the Aether language
+  developers and contributors. The root `LICENSE` says so for GitHub; it
+  does not cover files whose header says otherwise.
+- **A kernel or route transcribed from a package's code** carries the
+  package's copyright beside ours (three.js's: `2010-2025 three.js
+  authors`), under the package's licence.
+- **Text copied from a package** (a `shell.js`: the package's own function
+  body, edited) is stored only under that package's licence: its pack's
+  `meta.txt` names it (`license MIT`), the file carries the package's
+  copyright, and `accel build` refuses a shell whose pack names none, or
+  names `UNLICENSED`. Nothing is copied from a package without a licence.
+- **Templates and hashes copy no one's text** (a loop with its names
+  taken out is ours), so they are the way to accelerate a copyleft or
+  unlicensed package: the build makes its edits in the app's own build,
+  beside the package and its licence.
+- `accel vet` and `accel build` refuse a kernel or route with no
+  `SPDX-License-Identifier`.
+
+This is the project's reading of what copying into this repository asks
+for, not legal advice. Whether an accelerator *links* to a package is a
+separate question, and it does not: neither the package's JavaScript nor
+sae names an accelerator; the build recognises a loop by its content and
+inserts a call to a generic host function, as an optimising compiler
+replaces a copy loop with `memcpy` (docs/design.md).

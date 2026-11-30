@@ -1,0 +1,71 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# three's BufferGeometry.prototype.computeVertexNormals(), as a shell route:
+# its own body (shell.js) with each loop offered to a kernel (aot.ae).
+source github.com/mrdoob/three.js
+npm three
+license MIT
+versions r187 0.187.0
+module src/core/BufferGeometry.js
+function BufferGeometry.computeVertexNormals
+hash b419a2caefe18df093fb0840ffa763735e609e5aad264e135e98bba2db4fbca3
+shell shell.js
+# The methods the loops call, captured when the module has loaded; a
+# kernel runs only while each still resolves to these.
+ref BufferAttribute.prototype.getX
+ref BufferAttribute.prototype.getY
+ref BufferAttribute.prototype.getZ
+ref BufferAttribute.prototype.setXYZ
+ref Vector3.prototype.fromBufferAttribute
+ref Vector3.prototype.subVectors
+ref Vector3.prototype.cross
+ref Vector3.prototype.crossVectors
+ref Vector3.prototype.add
+kernel indexed
+kspec indexed params refs pos norm idx vec
+kspec indexed same pos.getX refs.0
+kspec indexed same pos.getY refs.1
+kspec indexed same pos.getZ refs.2
+kspec indexed same norm.getX refs.0
+kspec indexed same norm.getY refs.1
+kspec indexed same norm.getZ refs.2
+kspec indexed same norm.setXYZ refs.3
+kspec indexed same idx.getX refs.0
+kspec indexed same vec.fromBufferAttribute refs.4
+kspec indexed same vec.subVectors refs.5
+kspec indexed same vec.cross refs.6
+kspec indexed same vec.crossVectors refs.7
+kspec indexed same vec.add refs.8
+kspec indexed false pos.normalized
+kspec indexed false norm.normalized
+kspec indexed false idx.normalized
+kspec indexed int pos.itemSize
+kspec indexed int norm.itemSize
+kspec indexed int idx.itemSize
+kspec indexed int idx.count
+kspec indexed ta:f32 pos.array
+kspec indexed ta:f32w norm.array
+kspec indexed ta:u8|u16|u32 idx.array
+kernel soup
+kspec soup params refs pos norm vec
+kspec soup same pos.getX refs.0
+kspec soup same pos.getY refs.1
+kspec soup same pos.getZ refs.2
+kspec soup same norm.setXYZ refs.3
+kspec soup same vec.fromBufferAttribute refs.4
+kspec soup same vec.subVectors refs.5
+kspec soup same vec.cross refs.6
+kspec soup same vec.crossVectors refs.7
+kspec soup false pos.normalized
+kspec soup false norm.normalized
+kspec soup int pos.itemSize
+kspec soup int norm.itemSize
+kspec soup int pos.count
+kspec soup ta:f32 pos.array
+kspec soup ta:f32w norm.array
+# Admitted on: test.js beside this (harness/difftest.sh), 412 lines
+# identical routed and not, both kernels and normalizeNormals' taken, every
+# refusal case falling back (indexed 12, soup 1); a flipped sign and a
+# wrong NaN rule each caught. Lucy (100,000 triangles, as the spotlight
+# demo's worker): 163 ms -> 0.46 ms, the normals byte-identical (FNV
+# 15ac81a2, the same under Node), Apple M-series Mac, 2026-11-30.
