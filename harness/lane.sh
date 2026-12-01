@@ -40,6 +40,10 @@ target/run_js "$B/bench.js" > target/bench-routed.jsonl 2>&1
 step "three bench check line" sh -c '[ "$(head -1 target/bench-plain.jsonl)" = "$(head -1 target/bench-routed.jsonl)" ]'
 for t in "$B" "$S"; do { echo "var LUCY_PLY = '$LUCY';"; cat "$t/core.js" harness/lucy.js; } > "$t/lucy.js"; done
 step "lucy normals identical" sh -c '[ "$(target/run_js "'"$B"'/lucy.js" | head -1)" = "$(target/run_js --no-routes "'"$S"'/lucy.js" | head -1)" ]'
+for v in plain marked; do { echo "var FRAMES = 200, PROFILE = 0;"; cat "$([ $v = plain ] && echo "$S" || echo "$B")/core.js" harness/instancing.js; } > target/instancing-$v.js; done
+target/run_js --no-routes target/instancing-plain.js > target/instancing-plain.txt 2>&1
+target/run_js target/instancing-marked.js > target/instancing-marked.txt 2>&1
+step "instancing frames identical" sh -c '[ "$(head -1 target/instancing-plain.txt)" = "$(head -1 target/instancing-marked.txt)" ]'
 say "tests: $fails failed"
 
 # Benches: R processes each.
@@ -54,6 +58,12 @@ while [ $r -le "$R" ]; do
   target/run_js --no-routes target/crcbench-plain.js | grep '^#' | sed "s/^/crc plain $r /" >> "$out"
   target/run_js target/crcbench-marked.js | grep '^#' | sed "s/^/crc routed $r /" >> "$out"
   target/run_js target/crcbench-min.js | grep '^#' | sed "s/^/crc routed-min $r /" >> "$out"
+  target/run_js --no-routes target/instancing-plain.js | grep '^#' | sed "s/^/instancing plain $r /" >> "$out"
+  target/run_js target/instancing-marked.js | grep '^#' | sed "s/^/instancing routed $r /" >> "$out"
+  if command -v node > /dev/null; then
+    { echo "globalThis.print = console.log; globalThis.__nowNs = () => Number(process.hrtime.bigint());"; cat target/instancing-plain.js; } > target/instancing-node.js
+    node target/instancing-node.js | grep '^#' | sed "s/^/instancing node $r /" >> "$out"
+  fi
   r=$((r + 1))
 done
 say "done"

@@ -115,3 +115,25 @@ morning's raw lanes, raw output beside this file as `*-io-*.txt`):
 
 What is left is one comparison an access that the compiler cannot prove
 away; read-only loops (CRC) pay nothing.
+
+## three's instancing frame, 2026-12-01
+
+`harness/instancing.js` (docs/profiles/instancing-dynamic.md): the
+webgl_instancing_dynamic example's JavaScript frame, 10,000 instances,
+200 frames, with three r187's routes for it (decompose,
+Euler.setFromQuaternion, Color.set, getMatrixAt, setMatrixAt,
+computeBoundingSphere) and the runtime's additions for them. Every test
+passes on every machine, the new routes' bit-for-bit tests included: on
+arm64, on x86-64 with glibc's libm (asin, atan2, pow) and with FreeBSD's.
+The frame's hash is identical routed and not on each machine. Whole
+frame, ms, median of 5 processes (range):
+
+| machine | as it was | routed | Node (V8 JIT) |
+|---|--:|--:|--:|
+| Mac (M6) | 44.4 (44.3-44.6) | 15.0 (14.9-15.0) | 1.08 |
+| ghostbsd (i3-8109U, FreeBSD 15.1, clang 19) | 165 (164-165) | 62.0 (61.6-63.0) | 5.16 |
+| ae-x64 (VM) | 279 (263-289) | 108 (89-115) | - |
+
+ae-x64 was shared with another agent's sae run at the time: its spread
+is that. Aether 0.958.0 everywhere. Raw output beside this file as
+`2026-12-01-*.txt`.

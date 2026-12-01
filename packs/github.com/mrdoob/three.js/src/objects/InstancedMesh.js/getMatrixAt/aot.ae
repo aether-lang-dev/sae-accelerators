@@ -1,0 +1,30 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-FileCopyrightText: 2010-2025 three.js authors
+// SPDX-License-Identifier: MIT
+// three's InstancedMesh.getMatrixAt: matrix.fromArray(instanceMatrix.array,
+// index * 16), that is, elements[i] = array[i + offset] for i < 16.
+//
+// io: number 0 index; arrays 0 the instance matrices (Float32Array), 1 a
+// copy of matrix.elements (numarr:w, stored back).
+// Declines unless offset = index * 16 is a whole number with all 16
+// elements inside the array (outside it, the JavaScript reads undefined),
+// and elements has at least 16 (the JavaScript would grow it).
+//
+// Portions Copyright 2010-2025 three.js authors (MIT): three.js's
+// src/objects/InstancedMesh.js getMatrixAt and src/math/Matrix4.js
+// fromArray, transcribed.
+import io
+
+get(h: io.Io) -> int {
+    off = io.num(h, 0) * 16.0
+    if off != off || off < 0.0 || off > 9007199254740992.0 { return 1 }
+    long o = off as long
+    if (o as float) != off { return 1 }
+    if o + 16 > io.len(h, 0) || io.len(h, 1) < 16 { return 1 }
+    long i = 0
+    while i < 16 {
+        io.set_f64(h, 1, i, io.f32(h, 0, o + i))
+        i = i + 1
+    }
+    return 0
+}

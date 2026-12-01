@@ -40,8 +40,28 @@ on the typed arrays in place. On sae's engine (an Apple M-series Mac):
 three's bench's correctness line (every result to 1e-6) is byte-identical
 with the routes and without, and so are Lucy's normals (and they match
 Node's). For scale, Node's V8 JIT takes 3.3 ms for Lucy's normals. It needs an engine change, not yet upstream
-(`JS_GetFastArray`, `JS_GetTypedArrayData`: docs/route-abi.md); until then
-the harnesses build a local copy of `contrib.quickjs` with it.
+(`JS_GetFastArray`, `JS_GetTypedArrayData`, `JS_GetOwnDataPropertyFast`:
+docs/route-abi.md); until then the harnesses build a local copy of
+`contrib.quickjs` with it.
+
+three's webgl_instancing_dynamic is the first frame here made of library
+calls rather than one loop: 10,000 instances, each read back, moved and
+recoloured, then a bounding sphere over them all
+(docs/profiles/instancing-dynamic.md). Six more shell routes
+(`Matrix4.decompose`, `Euler.setFromQuaternion`, `Color.set`,
+`InstancedMesh.getMatrixAt`, `setMatrixAt`, `computeBoundingSphere`) take
+its JavaScript frame from 44 ms to 15 ms on the Mac, every frame's
+instance matrices, colours and sphere byte-identical
+(`harness/instancing.sh`, median of 5 runs):
+
+| machine | as it was | routed | Node (V8 JIT) |
+|---|--:|--:|--:|
+| Mac (M6) | 44.4 ms | 15.0 ms | 1.08 ms |
+| ghostbsd (i3-8109U, FreeBSD) | 165 ms | 62.0 ms | 5.16 ms |
+| ae-x64 (VM, shared at the time) | 279 ms | 108 ms | - |
+
+V8 stays far ahead: what is left is the page's own loop, ten interpreted
+calls an instance (TODO.md, "Page code: when the loop is the cost").
 
 ## Words
 
@@ -132,6 +152,10 @@ target/accel loops <module.js>                         # any module's loops, wit
 
 # three's own bench on both bundles: its check line byte-identical, then the timings.
 ESBUILD=/path/to/esbuild harness/three-bench.sh
+
+# three's webgl_instancing_dynamic frame: the hash line identical, then the times
+# (NODE=node: V8's too; PROFILE=1: each piece of the frame alone).
+NODE=node harness/instancing.sh
 
 # The first route on its own: 9,013 cases bit for bit, 13 that must fall back, then timings.
 cp ../three.js/sae-port/bench/dist/three-core.js target/

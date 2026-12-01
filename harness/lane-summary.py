@@ -15,6 +15,12 @@ for host, path in hosts:
         if m: data.setdefault(("multiplyMatrices, ns a call (bench_mat4)", "plain" if m[1] == "interpreted" else "routed"), {}).setdefault(host, []).append(float(m[2]) / 1e6); continue
         m = re.match(r'lucy (plain|routed) \d+ # computeVertexNormals, best of 5: ([0-9.]+) ms', line)
         if m: data.setdefault(("computeVertexNormals, Lucy", m[1]), {}).setdefault(host, []).append(float(m[2])); continue
+        m = re.match(r'instancing (plain|routed|node) \d+ # whole frame, ms after 20: median ([0-9.]+), .*recolouring ([0-9.]+) .*not ([0-9.]+)', line)
+        if m:
+            kind = "routed-min" if m[1] == "node" else m[1]
+            for what, v in (("whole frame", m[2]), ("recolouring", m[3]), ("not recolouring", m[4])):
+                data.setdefault((f"instancing_dynamic frame, {what}", kind), {}).setdefault(host, []).append(float(v))
+            continue
         m = re.match(r'crc (plain|routed|routed-min) \d+ # (pako|jszip) 4 MB: ([0-9.]+) ms', line)
         if m: data.setdefault((f"CRC-32 4 MB, {m[2]}", m[1]), {}).setdefault(host, []).append(float(m[3])); continue
 names = [h for h, _ in hosts]
@@ -35,5 +41,6 @@ for b in sorted({k[0] for k in data}):
     print("| " + " | ".join(row) + " |")
     mins = [h for h in names if data.get((b, "routed-min"), {}).get(h)]
     if mins:
-        print("| " + b + ", minified marked | " + " | ".join(
+        label = ", Node" if b.startswith("instancing") else ", minified marked"
+        print("| " + b + label + " | " + " | ".join(
             f"| {cell(data[(b, 'routed-min')][h])} |" if h in mins else "| - |" for h in names) + " |")

@@ -1,0 +1,161 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-FileCopyrightText: 2010-2025 three.js authors
+// SPDX-License-Identifier: MIT
+// three's InstancedMesh.computeBoundingSphere loop: for each instance, its
+// matrix (16 floats as doubles, getMatrixAt), the geometry's sphere copied
+// and moved by it (Sphere.applyMatrix4: Vector3.applyMatrix4 on the
+// center, the radius times getMaxScaleOnAxis), then Sphere.union into the
+// mesh's sphere, with union's expandByPoint, setLength and Math.max as
+// three writes them. Each step is the JavaScript's operations in its order
+// (-ffp-contract=off), NaN, -0 and the empty sphere (radius < 0) included.
+//
+// io: numbers 0 count, 1-3 the mesh's sphere's center, 4 its radius, 5-7
+// the geometry's sphere's center, 8 its radius; arrays 0 the instance
+// matrices (Float32Array), 1 the results: center x y z, radius, then 1 if
+// the loop stored into the center, 1 if into the radius.
+// Declines unless count is a whole number with every instance inside the
+// array (past it, the JavaScript reads undefined).
+//
+// Portions Copyright 2010-2025 three.js authors (MIT): three.js's
+// src/objects/InstancedMesh.js computeBoundingSphere, src/math/Sphere.js
+// copy, applyMatrix4, isEmpty, union and expandByPoint, src/math/Matrix4.js
+// fromArray and getMaxScaleOnAxis, and src/math/Vector3.js applyMatrix4,
+// subVectors, setLength, normalize, divideScalar, multiplyScalar, length,
+// lengthSq, add, sub, equals and addScaledVector, transcribed.
+import io
+import std.math
+
+// Math.max(a, b): NaN if either is; +0 over -0.
+jsmax(a: float, b: float) -> float {
+    if a != a || b != b { return a + b }
+    if a == b {
+        if a == 0.0 && 1.0 / a < 0.0 { return b }
+        return a
+    }
+    if a > b { return a }
+    return b
+}
+
+sphere(h: io.Io) -> int {
+    count = io.num(h, 0)
+    if count != count || count < 0.0 || count > 134217727.0 { return 1 }
+    long n = count as long
+    if (n as float) != count { return 1 }
+    if n * 16 > io.len(h, 0) || io.len(h, 1) < 6 { return 1 }
+    cx = io.num(h, 1)
+    cy = io.num(h, 2)
+    cz = io.num(h, 3)
+    r = io.num(h, 4)
+    gx = io.num(h, 5)
+    gy = io.num(h, 6)
+    gz = io.num(h, 7)
+    gr = io.num(h, 8)
+    tc = 0.0
+    tr = 0.0
+    long i = 0
+    while i < n {
+        long o = i * 16
+        e0 = io.f32(h, 0, o)
+        e1 = io.f32(h, 0, o + 1)
+        e2 = io.f32(h, 0, o + 2)
+        e3 = io.f32(h, 0, o + 3)
+        e4 = io.f32(h, 0, o + 4)
+        e5 = io.f32(h, 0, o + 5)
+        e6 = io.f32(h, 0, o + 6)
+        e7 = io.f32(h, 0, o + 7)
+        e8 = io.f32(h, 0, o + 8)
+        e9 = io.f32(h, 0, o + 9)
+        e10 = io.f32(h, 0, o + 10)
+        e11 = io.f32(h, 0, o + 11)
+        e12 = io.f32(h, 0, o + 12)
+        e13 = io.f32(h, 0, o + 13)
+        e14 = io.f32(h, 0, o + 14)
+        e15 = io.f32(h, 0, o + 15)
+        // _sphere.copy(geometry.boundingSphere).applyMatrix4(matrix)
+        w = 1.0 / (e3 * gx + e7 * gy + e11 * gz + e15)
+        sx = (e0 * gx + e4 * gy + e8 * gz + e12) * w
+        sy = (e1 * gx + e5 * gy + e9 * gz + e13) * w
+        sz = (e2 * gx + e6 * gy + e10 * gz + e14) * w
+        xs = e0 * e0 + e1 * e1 + e2 * e2
+        ys = e4 * e4 + e5 * e5 + e6 * e6
+        zs = e8 * e8 + e9 * e9 + e10 * e10
+        // Math.max of three sums of squares (never -0)
+        m = xs
+        if ys != ys || m != m { m = m + ys } else if ys > m { m = ys }
+        if zs != zs || m != m { m = m + zs } else if zs > m { m = zs }
+        sr = gr * math.sqrt(m)
+        // this.boundingSphere.union(_sphere)
+        if sr < 0.0 {
+            // sphere.isEmpty(): nothing
+        } else if r < 0.0 {
+            cx = sx
+            cy = sy
+            cz = sz
+            r = sr
+            tc = 1.0
+            tr = 1.0
+        } else if sx == cx && sy == cy && sz == cz {
+            r = jsmax(r, sr)
+            tr = 1.0
+        } else {
+            // _v2.subVectors(sphere.center, this.center).setLength(sphere.radius)
+            vx = sx - cx
+            vy = sy - cy
+            vz = sz - cz
+            l = math.sqrt(vx * vx + vy * vy + vz * vz)
+            if l == 0.0 || l != l { l = 1.0 }
+            k = 1.0 / l
+            vx = vx * k
+            vy = vy * k
+            vz = vz * k
+            vx = vx * sr
+            vy = vy * sr
+            vz = vz * sr
+            // two expandByPoint calls: center + v2, then center - v2
+            side = 0
+            while side < 2 {
+                px = sx + vx
+                py = sy + vy
+                pz = sz + vz
+                if side == 1 {
+                    px = sx - vx
+                    py = sy - vy
+                    pz = sz - vz
+                }
+                if r < 0.0 {
+                    cx = px
+                    cy = py
+                    cz = pz
+                    r = 0.0
+                    tc = 1.0
+                    tr = 1.0
+                } else {
+                    ux = px - cx
+                    uy = py - cy
+                    uz = pz - cz
+                    lsq = ux * ux + uy * uy + uz * uz
+                    if lsq > r * r {
+                        ln = math.sqrt(lsq)
+                        delta = (ln - r) * 0.5
+                        f = delta / ln
+                        cx = cx + ux * f
+                        cy = cy + uy * f
+                        cz = cz + uz * f
+                        r = r + delta
+                        tc = 1.0
+                        tr = 1.0
+                    }
+                }
+                side = side + 1
+            }
+        }
+        i = i + 1
+    }
+    io.set_f64(h, 1, 0, cx)
+    io.set_f64(h, 1, 1, cy)
+    io.set_f64(h, 1, 2, cz)
+    io.set_f64(h, 1, 3, r)
+    io.set_f64(h, 1, 4, tc)
+    io.set_f64(h, 1, 5, tr)
+    return 0
+}

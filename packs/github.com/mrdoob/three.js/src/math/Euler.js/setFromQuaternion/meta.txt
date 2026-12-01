@@ -1,0 +1,45 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# three's Euler.prototype.setFromQuaternion(q, order, update), as a shell
+# route: the module's scratch matrix (makeRotationFromQuaternion, that is,
+# compose with no translation and unit scale) and the three angles
+# (setFromRotationMatrix, all six orders) in a kernel; the stores, in the
+# order setFromRotationMatrix makes them, and the change callback stay
+# JavaScript. Object3D calls it each time its quaternion changes, so
+# Matrix4.decompose into an Object3D runs it.
+source github.com/mrdoob/three.js
+npm three
+license MIT
+versions r187 0.187.0
+module src/math/Euler.js
+function Euler.setFromQuaternion
+hash 6bab3d6290b4cd5f98e0d34f3922c072b50f95e4e55248b6ed03dad39b1f59cc
+shell shell.js
+ref Matrix4.prototype.makeRotationFromQuaternion
+ref Matrix4.prototype.compose
+ref Euler.prototype.setFromRotationMatrix
+# refs[3]: the angles x y z, then the order's number (0 XYZ ... 5 XZY)
+ref new Float64Array( 4 )
+kernel euler
+kspec euler params refs self q order m
+kspec euler same m.makeRotationFromQuaternion refs.0
+kspec euler same m.compose refs.1
+kspec euler same self.setFromRotationMatrix refs.2
+kspec euler num q._x
+kspec euler num q._y
+kspec euler num q._z
+kspec euler num q._w
+# the angles are stored with no setter in the way
+kspec euler num self._x
+kspec euler num self._y
+kspec euler num self._z
+# order, or this._order when it is undefined (setFromRotationMatrix's
+# default); an order three does not know is left to three (it warns)
+kspec euler enum order =undefined XYZ YXZ ZXY ZYX YZX XZY
+kspec euler enum self._order XYZ YXZ ZXY ZYX YZX XZY
+kspec euler numarr:w m.elements
+kspec euler ta:f64w refs.3
+# Admitted on: test.js beside this, 1,410 lines identical routed and not,
+# the kernel taken 1,376 times and 9 refusals falling back; a flipped
+# atan2 sign and clamp's NaN rule were each caught. Part of decompose's
+# 13.2 -> 5.65 ms (Apple M6 Mac, 2026-12-01).

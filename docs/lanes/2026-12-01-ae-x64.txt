@@ -1,0 +1,282 @@
+host Linux x86_64 ae-linux-x64 cc cc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0
+ae ae 0.958.0 (Aether Language)
+PASS engine
+PASS accel
+PASS run_js
+PASS bench_mat4
+PASS hash
+PASS packs/github.com/mrdoob/three.js/src/core/BufferGeometry.js/computeVertexNormals/test.js
+PASS packs/github.com/mrdoob/three.js/src/math/Color.js/set/test.js
+PASS packs/github.com/mrdoob/three.js/src/math/Euler.js/setFromQuaternion/test.js
+PASS packs/github.com/mrdoob/three.js/src/math/Matrix4.js/compose/test.js
+PASS packs/github.com/mrdoob/three.js/src/math/Matrix4.js/decompose/test.js
+PASS packs/github.com/mrdoob/three.js/src/objects/InstancedMesh.js/computeBoundingSphere/test.js
+PASS packs/github.com/mrdoob/three.js/src/objects/InstancedMesh.js/getMatrixAt/test.js
+PASS crc template
+PASS crc template, minified marked bundle
+PASS mat4 cases
+PASS three bench check line
+PASS lucy normals identical
+PASS instancing frames identical
+tests: 0 failed
+bench plain 1 {"time":"updateMatrixWorld flat 1000","ms":3.800575}
+bench plain 1 {"time":"rotate+updateMatrixWorld flat 1000","ms":5.71711}
+bench plain 1 {"time":"updateMatrixWorld nested 1000","ms":4.379067}
+bench plain 1 {"time":"rotate+updateMatrixWorld nested 1000","ms":6.08741}
+bench plain 1 {"time":"updateMatrixWorld flat 5000","ms":20.555348}
+bench plain 1 {"time":"rotate+updateMatrixWorld flat 5000","ms":35.46126}
+bench plain 1 {"time":"updateMatrixWorld nested 5000","ms":24.569189}
+bench plain 1 {"time":"rotate+updateMatrixWorld nested 5000","ms":37.040238}
+bench plain 1 {"time":"BoxGeometry()","ms":0.098853}
+bench plain 1 {"time":"SphereGeometry(1,64,32)","ms":7.839278}
+bench plain 1 {"time":"TorusKnotGeometry()","ms":2.674708}
+bench plain 1 {"time":"TorusKnotGeometry(1,0.4,256,32)","ms":34.265097}
+bench plain 1 {"time":"Matrix4.multiplyMatrices","ms":43.2312,"ops":20000}
+bench plain 1 {"rate":"Matrix4.multiplyMatrices","opsPerSec":462629}
+bench plain 1 {"time":"Matrix4.compose","ms":21.678966,"ops":20000}
+bench plain 1 {"rate":"Matrix4.compose","opsPerSec":922553}
+bench plain 1 {"time":"Matrix4.invert","ms":55.478556,"ops":20000}
+bench plain 1 {"rate":"Matrix4.invert","opsPerSec":360500}
+bench plain 1 {"time":"Vector3.applyMatrix4","ms":14.975461,"ops":20000}
+bench plain 1 {"rate":"Vector3.applyMatrix4","opsPerSec":1335518}
+bench routed 1 {"time":"updateMatrixWorld flat 1000","ms":2.427242}
+bench routed 1 {"time":"rotate+updateMatrixWorld flat 1000","ms":3.578737}
+bench routed 1 {"time":"updateMatrixWorld nested 1000","ms":2.552598}
+bench routed 1 {"time":"rotate+updateMatrixWorld nested 1000","ms":4.704863}
+bench routed 1 {"time":"updateMatrixWorld flat 5000","ms":9.955956}
+bench routed 1 {"time":"rotate+updateMatrixWorld flat 5000","ms":22.434005}
+bench routed 1 {"time":"updateMatrixWorld nested 5000","ms":13.681919}
+bench routed 1 {"time":"rotate+updateMatrixWorld nested 5000","ms":26.720922}
+bench routed 1 {"time":"BoxGeometry()","ms":0.107015}
+bench routed 1 {"time":"SphereGeometry(1,64,32)","ms":7.448733}
+bench routed 1 {"time":"TorusKnotGeometry()","ms":2.432858}
+bench routed 1 {"time":"TorusKnotGeometry(1,0.4,256,32)","ms":30.870026}
+bench routed 1 {"time":"Matrix4.multiplyMatrices","ms":8.554847,"ops":20000}
+bench routed 1 {"rate":"Matrix4.multiplyMatrices","opsPerSec":2337856}
+bench routed 1 {"time":"Matrix4.compose","ms":10.508401,"ops":20000}
+bench routed 1 {"rate":"Matrix4.compose","opsPerSec":1903239}
+bench routed 1 {"time":"Matrix4.invert","ms":61.219285,"ops":20000}
+bench routed 1 {"rate":"Matrix4.invert","opsPerSec":326694}
+bench routed 1 {"time":"Vector3.applyMatrix4","ms":16.474771,"ops":20000}
+bench routed 1 {"rate":"Vector3.applyMatrix4","opsPerSec":1213977}
+mat4 1   interpreted 44225 us  (2211 ns a call)
+mat4 1   routed      10359 us  (517 ns a call)
+lucy plain 1 # computeVertexNormals, best of 5: 640.28 ms
+lucy routed 1 # computeVertexNormals, best of 5: 2.55 ms
+crc plain 1 # pako 4 MB: 222.92 ms
+crc plain 1 # jszip 4 MB: 212.75 ms
+crc routed 1 # pako 4 MB: 9.97 ms
+crc routed 1 # jszip 4 MB: 10.05 ms
+crc routed-min 1 # pako 4 MB: 10.43 ms
+crc routed-min 1 # jszip 4 MB: 9.67 ms
+instancing plain 1 # whole frame, ms after 20: median 262.754, p10 224.208, p90 291.430; recolouring 280.934 (119), not 229.408 (61)
+instancing routed 1 # whole frame, ms after 20: median 107.054, p10 65.712, p90 120.266; recolouring 112.048 (119), not 69.232 (61)
+bench plain 2 {"time":"updateMatrixWorld flat 1000","ms":4.494236}
+bench plain 2 {"time":"rotate+updateMatrixWorld flat 1000","ms":6.954298}
+bench plain 2 {"time":"updateMatrixWorld nested 1000","ms":4.964975}
+bench plain 2 {"time":"rotate+updateMatrixWorld nested 1000","ms":7.923517}
+bench plain 2 {"time":"updateMatrixWorld flat 5000","ms":25.385433}
+bench plain 2 {"time":"rotate+updateMatrixWorld flat 5000","ms":40.256899}
+bench plain 2 {"time":"updateMatrixWorld nested 5000","ms":28.740618}
+bench plain 2 {"time":"rotate+updateMatrixWorld nested 5000","ms":36.979964}
+bench plain 2 {"time":"BoxGeometry()","ms":0.109873}
+bench plain 2 {"time":"SphereGeometry(1,64,32)","ms":8.837955}
+bench plain 2 {"time":"TorusKnotGeometry()","ms":2.628158}
+bench plain 2 {"time":"TorusKnotGeometry(1,0.4,256,32)","ms":39.708023}
+bench plain 2 {"time":"Matrix4.multiplyMatrices","ms":51.318913,"ops":20000}
+bench plain 2 {"rate":"Matrix4.multiplyMatrices","opsPerSec":389720}
+bench plain 2 {"time":"Matrix4.compose","ms":22.743617,"ops":20000}
+bench plain 2 {"rate":"Matrix4.compose","opsPerSec":879368}
+bench plain 2 {"time":"Matrix4.invert","ms":65.277724,"ops":20000}
+bench plain 2 {"rate":"Matrix4.invert","opsPerSec":306383}
+bench plain 2 {"time":"Vector3.applyMatrix4","ms":21.276395,"ops":20000}
+bench plain 2 {"rate":"Vector3.applyMatrix4","opsPerSec":940009}
+bench routed 2 {"time":"updateMatrixWorld flat 1000","ms":2.9038}
+bench routed 2 {"time":"rotate+updateMatrixWorld flat 1000","ms":4.600691}
+bench routed 2 {"time":"updateMatrixWorld nested 1000","ms":2.444886}
+bench routed 2 {"time":"rotate+updateMatrixWorld nested 1000","ms":4.882648}
+bench routed 2 {"time":"updateMatrixWorld flat 5000","ms":11.112995}
+bench routed 2 {"time":"rotate+updateMatrixWorld flat 5000","ms":22.525295}
+bench routed 2 {"time":"updateMatrixWorld nested 5000","ms":15.112477}
+bench routed 2 {"time":"rotate+updateMatrixWorld nested 5000","ms":28.699307}
+bench routed 2 {"time":"BoxGeometry()","ms":0.126839}
+bench routed 2 {"time":"SphereGeometry(1,64,32)","ms":9.026934}
+bench routed 2 {"time":"TorusKnotGeometry()","ms":3.014427}
+bench routed 2 {"time":"TorusKnotGeometry(1,0.4,256,32)","ms":38.318108}
+bench routed 2 {"time":"Matrix4.multiplyMatrices","ms":10.075618,"ops":20000}
+bench routed 2 {"rate":"Matrix4.multiplyMatrices","opsPerSec":1984990}
+bench routed 2 {"time":"Matrix4.compose","ms":12.396478,"ops":20000}
+bench routed 2 {"rate":"Matrix4.compose","opsPerSec":1613361}
+bench routed 2 {"time":"Matrix4.invert","ms":74.072994,"ops":20000}
+bench routed 2 {"rate":"Matrix4.invert","opsPerSec":270004}
+bench routed 2 {"time":"Vector3.applyMatrix4","ms":19.510276,"ops":20000}
+bench routed 2 {"rate":"Vector3.applyMatrix4","opsPerSec":1025101}
+mat4 2   interpreted 51642 us  (2582 ns a call)
+mat4 2   routed      9687 us  (484 ns a call)
+lucy plain 2 # computeVertexNormals, best of 5: 717.69 ms
+lucy routed 2 # computeVertexNormals, best of 5: 3.18 ms
+crc plain 2 # pako 4 MB: 265.77 ms
+crc plain 2 # jszip 4 MB: 248.71 ms
+crc routed 2 # pako 4 MB: 13.21 ms
+crc routed 2 # jszip 4 MB: 12.29 ms
+crc routed-min 2 # pako 4 MB: 11.81 ms
+crc routed-min 2 # jszip 4 MB: 11.60 ms
+instancing plain 2 # whole frame, ms after 20: median 266.507, p10 224.557, p90 297.713; recolouring 280.035 (119), not 234.016 (61)
+instancing routed 2 # whole frame, ms after 20: median 110.183, p10 69.056, p90 150.380; recolouring 112.781 (119), not 72.236 (61)
+bench plain 3 {"time":"updateMatrixWorld flat 1000","ms":5.112324}
+bench plain 3 {"time":"rotate+updateMatrixWorld flat 1000","ms":8.244773}
+bench plain 3 {"time":"updateMatrixWorld nested 1000","ms":5.935095}
+bench plain 3 {"time":"rotate+updateMatrixWorld nested 1000","ms":8.76852}
+bench plain 3 {"time":"updateMatrixWorld flat 5000","ms":25.973652}
+bench plain 3 {"time":"rotate+updateMatrixWorld flat 5000","ms":40.806198}
+bench plain 3 {"time":"updateMatrixWorld nested 5000","ms":29.608115}
+bench plain 3 {"time":"rotate+updateMatrixWorld nested 5000","ms":42.213196}
+bench plain 3 {"time":"BoxGeometry()","ms":0.121587}
+bench plain 3 {"time":"SphereGeometry(1,64,32)","ms":9.242492}
+bench plain 3 {"time":"TorusKnotGeometry()","ms":2.92361}
+bench plain 3 {"time":"TorusKnotGeometry(1,0.4,256,32)","ms":39.512367}
+bench plain 3 {"time":"Matrix4.multiplyMatrices","ms":52.075715,"ops":20000}
+bench plain 3 {"rate":"Matrix4.multiplyMatrices","opsPerSec":384056}
+bench plain 3 {"time":"Matrix4.compose","ms":22.391663,"ops":20000}
+bench plain 3 {"rate":"Matrix4.compose","opsPerSec":893190}
+bench plain 3 {"time":"Matrix4.invert","ms":71.250838,"ops":20000}
+bench plain 3 {"rate":"Matrix4.invert","opsPerSec":280698}
+bench plain 3 {"time":"Vector3.applyMatrix4","ms":19.921877,"ops":20000}
+bench plain 3 {"rate":"Vector3.applyMatrix4","opsPerSec":1003921}
+bench routed 3 {"time":"updateMatrixWorld flat 1000","ms":2.720296}
+bench routed 3 {"time":"rotate+updateMatrixWorld flat 1000","ms":5.178385}
+bench routed 3 {"time":"updateMatrixWorld nested 1000","ms":2.787708}
+bench routed 3 {"time":"rotate+updateMatrixWorld nested 1000","ms":5.516013}
+bench routed 3 {"time":"updateMatrixWorld flat 5000","ms":17.037583}
+bench routed 3 {"time":"rotate+updateMatrixWorld flat 5000","ms":26.799926}
+bench routed 3 {"time":"updateMatrixWorld nested 5000","ms":17.896326}
+bench routed 3 {"time":"rotate+updateMatrixWorld nested 5000","ms":30.100273}
+bench routed 3 {"time":"BoxGeometry()","ms":0.176359}
+bench routed 3 {"time":"SphereGeometry(1,64,32)","ms":8.806259}
+bench routed 3 {"time":"TorusKnotGeometry()","ms":2.795456}
+bench routed 3 {"time":"TorusKnotGeometry(1,0.4,256,32)","ms":41.978103}
+bench routed 3 {"time":"Matrix4.multiplyMatrices","ms":12.18066,"ops":20000}
+bench routed 3 {"rate":"Matrix4.multiplyMatrices","opsPerSec":1641947}
+bench routed 3 {"time":"Matrix4.compose","ms":18.440229,"ops":20000}
+bench routed 3 {"rate":"Matrix4.compose","opsPerSec":1084585}
+bench routed 3 {"time":"Matrix4.invert","ms":93.344885,"ops":20000}
+bench routed 3 {"rate":"Matrix4.invert","opsPerSec":214259}
+bench routed 3 {"time":"Vector3.applyMatrix4","ms":25.655856,"ops":20000}
+bench routed 3 {"rate":"Vector3.applyMatrix4","opsPerSec":779549}
+mat4 3   interpreted 56861 us  (2843 ns a call)
+mat4 3   routed      11538 us  (576 ns a call)
+lucy plain 3 # computeVertexNormals, best of 5: 803.30 ms
+lucy routed 3 # computeVertexNormals, best of 5: 4.31 ms
+crc plain 3 # pako 4 MB: 274.15 ms
+crc plain 3 # jszip 4 MB: 262.03 ms
+crc routed 3 # pako 4 MB: 11.97 ms
+crc routed 3 # jszip 4 MB: 11.89 ms
+crc routed-min 3 # pako 4 MB: 12.20 ms
+crc routed-min 3 # jszip 4 MB: 11.96 ms
+instancing plain 3 # whole frame, ms after 20: median 279.224, p10 178.681, p90 408.491; recolouring 294.381 (119), not 191.483 (61)
+instancing routed 3 # whole frame, ms after 20: median 89.314, p10 71.950, p90 117.369; recolouring 97.159 (119), not 74.649 (61)
+bench plain 4 {"time":"updateMatrixWorld flat 1000","ms":4.821957}
+bench plain 4 {"time":"rotate+updateMatrixWorld flat 1000","ms":7.950729}
+bench plain 4 {"time":"updateMatrixWorld nested 1000","ms":5.255246}
+bench plain 4 {"time":"rotate+updateMatrixWorld nested 1000","ms":7.983581}
+bench plain 4 {"time":"updateMatrixWorld flat 5000","ms":21.953165}
+bench plain 4 {"time":"rotate+updateMatrixWorld flat 5000","ms":39.449196}
+bench plain 4 {"time":"updateMatrixWorld nested 5000","ms":27.028262}
+bench plain 4 {"time":"rotate+updateMatrixWorld nested 5000","ms":42.029223}
+bench plain 4 {"time":"BoxGeometry()","ms":0.123631}
+bench plain 4 {"time":"SphereGeometry(1,64,32)","ms":9.268629}
+bench plain 4 {"time":"TorusKnotGeometry()","ms":2.818909}
+bench plain 4 {"time":"TorusKnotGeometry(1,0.4,256,32)","ms":45.766851}
+bench plain 4 {"time":"Matrix4.multiplyMatrices","ms":53.116169,"ops":20000}
+bench plain 4 {"rate":"Matrix4.multiplyMatrices","opsPerSec":376533}
+bench plain 4 {"time":"Matrix4.compose","ms":27.967692,"ops":20000}
+bench plain 4 {"rate":"Matrix4.compose","opsPerSec":715111}
+bench plain 4 {"time":"Matrix4.invert","ms":78.330144,"ops":20000}
+bench plain 4 {"rate":"Matrix4.invert","opsPerSec":255330}
+bench plain 4 {"time":"Vector3.applyMatrix4","ms":18.175581,"ops":20000}
+bench plain 4 {"rate":"Vector3.applyMatrix4","opsPerSec":1100377}
+bench routed 4 {"time":"updateMatrixWorld flat 1000","ms":3.350787}
+bench routed 4 {"time":"rotate+updateMatrixWorld flat 1000","ms":5.147667}
+bench routed 4 {"time":"updateMatrixWorld nested 1000","ms":3.392662}
+bench routed 4 {"time":"rotate+updateMatrixWorld nested 1000","ms":5.339719}
+bench routed 4 {"time":"updateMatrixWorld flat 5000","ms":19.071048}
+bench routed 4 {"time":"rotate+updateMatrixWorld flat 5000","ms":26.808683}
+bench routed 4 {"time":"updateMatrixWorld nested 5000","ms":15.367059}
+bench routed 4 {"time":"rotate+updateMatrixWorld nested 5000","ms":37.932395}
+bench routed 4 {"time":"BoxGeometry()","ms":0.117176}
+bench routed 4 {"time":"SphereGeometry(1,64,32)","ms":10.424464}
+bench routed 4 {"time":"TorusKnotGeometry()","ms":3.71377}
+bench routed 4 {"time":"TorusKnotGeometry(1,0.4,256,32)","ms":42.730099}
+bench routed 4 {"time":"Matrix4.multiplyMatrices","ms":9.663246,"ops":20000}
+bench routed 4 {"rate":"Matrix4.multiplyMatrices","opsPerSec":2069698}
+bench routed 4 {"time":"Matrix4.compose","ms":12.481134,"ops":20000}
+bench routed 4 {"rate":"Matrix4.compose","opsPerSec":1602418}
+bench routed 4 {"time":"Matrix4.invert","ms":68.725955,"ops":20000}
+bench routed 4 {"rate":"Matrix4.invert","opsPerSec":291011}
+bench routed 4 {"time":"Vector3.applyMatrix4","ms":28.515269,"ops":20000}
+bench routed 4 {"rate":"Vector3.applyMatrix4","opsPerSec":701379}
+mat4 4   interpreted 52356 us  (2617 ns a call)
+mat4 4   routed      11173 us  (558 ns a call)
+lucy plain 4 # computeVertexNormals, best of 5: 858.55 ms
+lucy routed 4 # computeVertexNormals, best of 5: 2.86 ms
+crc plain 4 # pako 4 MB: 263.50 ms
+crc plain 4 # jszip 4 MB: 244.11 ms
+crc routed 4 # pako 4 MB: 11.54 ms
+crc routed 4 # jszip 4 MB: 11.54 ms
+crc routed-min 4 # pako 4 MB: 11.42 ms
+crc routed-min 4 # jszip 4 MB: 11.65 ms
+instancing plain 4 # whole frame, ms after 20: median 285.643, p10 233.401, p90 390.144; recolouring 293.657 (119), not 237.900 (61)
+instancing routed 4 # whole frame, ms after 20: median 108.189, p10 59.735, p90 169.651; recolouring 112.962 (119), not 62.188 (61)
+bench plain 5 {"time":"updateMatrixWorld flat 1000","ms":3.934463}
+bench plain 5 {"time":"rotate+updateMatrixWorld flat 1000","ms":5.838262}
+bench plain 5 {"time":"updateMatrixWorld nested 1000","ms":4.333557}
+bench plain 5 {"time":"rotate+updateMatrixWorld nested 1000","ms":7.004571}
+bench plain 5 {"time":"updateMatrixWorld flat 5000","ms":27.110907}
+bench plain 5 {"time":"rotate+updateMatrixWorld flat 5000","ms":40.635238}
+bench plain 5 {"time":"updateMatrixWorld nested 5000","ms":27.470469}
+bench plain 5 {"time":"rotate+updateMatrixWorld nested 5000","ms":45.795119}
+bench plain 5 {"time":"BoxGeometry()","ms":0.142895}
+bench plain 5 {"time":"SphereGeometry(1,64,32)","ms":9.609947}
+bench plain 5 {"time":"TorusKnotGeometry()","ms":3.131439}
+bench plain 5 {"time":"TorusKnotGeometry(1,0.4,256,32)","ms":42.63072}
+bench plain 5 {"time":"Matrix4.multiplyMatrices","ms":46.367886,"ops":20000}
+bench plain 5 {"rate":"Matrix4.multiplyMatrices","opsPerSec":431333}
+bench plain 5 {"time":"Matrix4.compose","ms":24.028007,"ops":20000}
+bench plain 5 {"rate":"Matrix4.compose","opsPerSec":832362}
+bench plain 5 {"time":"Matrix4.invert","ms":65.139383,"ops":20000}
+bench plain 5 {"rate":"Matrix4.invert","opsPerSec":307034}
+bench plain 5 {"time":"Vector3.applyMatrix4","ms":16.013794,"ops":20000}
+bench plain 5 {"rate":"Vector3.applyMatrix4","opsPerSec":1248923}
+bench routed 5 {"time":"updateMatrixWorld flat 1000","ms":2.121775}
+bench routed 5 {"time":"rotate+updateMatrixWorld flat 1000","ms":4.61394}
+bench routed 5 {"time":"updateMatrixWorld nested 1000","ms":2.131094}
+bench routed 5 {"time":"rotate+updateMatrixWorld nested 1000","ms":3.994711}
+bench routed 5 {"time":"updateMatrixWorld flat 5000","ms":12.466113}
+bench routed 5 {"time":"rotate+updateMatrixWorld flat 5000","ms":25.566738}
+bench routed 5 {"time":"updateMatrixWorld nested 5000","ms":15.450537}
+bench routed 5 {"time":"rotate+updateMatrixWorld nested 5000","ms":33.451551}
+bench routed 5 {"time":"BoxGeometry()","ms":0.122174}
+bench routed 5 {"time":"SphereGeometry(1,64,32)","ms":12.512137}
+bench routed 5 {"time":"TorusKnotGeometry()","ms":3.926701}
+bench routed 5 {"time":"TorusKnotGeometry(1,0.4,256,32)","ms":44.261947}
+bench routed 5 {"time":"Matrix4.multiplyMatrices","ms":11.427166,"ops":20000}
+bench routed 5 {"rate":"Matrix4.multiplyMatrices","opsPerSec":1750215}
+bench routed 5 {"time":"Matrix4.compose","ms":14.167813,"ops":20000}
+bench routed 5 {"rate":"Matrix4.compose","opsPerSec":1411650}
+bench routed 5 {"time":"Matrix4.invert","ms":87.598383,"ops":20000}
+bench routed 5 {"rate":"Matrix4.invert","opsPerSec":228315}
+bench routed 5 {"time":"Vector3.applyMatrix4","ms":24.414535,"ops":20000}
+bench routed 5 {"rate":"Vector3.applyMatrix4","opsPerSec":819184}
+mat4 5   interpreted 56844 us  (2842 ns a call)
+mat4 5   routed      11313 us  (565 ns a call)
+lucy plain 5 # computeVertexNormals, best of 5: 707.12 ms
+lucy routed 5 # computeVertexNormals, best of 5: 3.38 ms
+crc plain 5 # pako 4 MB: 276.62 ms
+crc plain 5 # jszip 4 MB: 286.54 ms
+crc routed 5 # pako 4 MB: 11.83 ms
+crc routed 5 # jszip 4 MB: 12.85 ms
+crc routed-min 5 # pako 4 MB: 12.42 ms
+crc routed-min 5 # jszip 4 MB: 12.10 ms
+instancing plain 5 # whole frame, ms after 20: median 289.049, p10 237.152, p90 312.674; recolouring 293.070 (119), not 240.631 (61)
+instancing routed 5 # whole frame, ms after 20: median 114.774, p10 72.931, p90 121.348; recolouring 116.079 (119), not 74.341 (61)
+done

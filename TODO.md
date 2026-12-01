@@ -222,12 +222,57 @@ lookups).
 
 ### `numarr` copies
 
-The dispatcher `malloc`s a copy of every `numarr` array on every call
-(CRC's table, 256 doubles).
+Up to 256 doubles a call (CRC's table, a few 4x4 matrices) now come from a
+buffer on the dispatcher's stack, so nested calls never share one; only
+bigger arrays are still `malloc`ed, every call.
 
-- For a per-runtime scratch buffer: one allocation less per call. Against:
-  scratch shared across calls must never be reachable by two kernels at
-  once (nested calls through the fallback).
+- For a per-runtime buffer for those too. Against: scratch shared across
+  calls must never be reachable by two kernels at once (nested calls
+  through the fallback), and arrays that size are big pieces of work
+  already.
+
+### Page code: when the loop is the cost
+
+three's webgl_instancing_dynamic (harness/instancing.js) goes from about
+44 ms a frame to about 15 ms on the Mac with its library functions routed
+(decompose, getMatrixAt, setMatrixAt, setColorAt, Color.set, Euler's
+setFromQuaternion, computeBoundingSphere). Node takes 1.05 ms. What is
+left is the page's own loop: ten calls an instance, 10,000 instances, and
+each call costs 50 to 150 ns in the interpreter even when all it does is
+hand over to a kernel (docs/profiles/instancing-dynamic.md). Only a route
+for the loop itself closes that: one kernel for 10,000 instances would be
+well under a millisecond.
+
+The loop is page code: sae-port's `instancing` page, TypeScript that sae
+lowers when the page loads, after any build. So build-time marking cannot
+reach it (see "Are TypeScript sources covered?" above).
+
+- **The page moves its loop into a module of the package.** The loop
+  becomes a function in thrae.js's own source (beside AeRenderer), its
+  free variables (the mesh, the dummy, the seeds and base colours, the
+  palette, the tween's t) passed in, and thrae.js carries its route in
+  `sae-port/accel`, as it does AeRenderer's. For: the machinery exists; the
+  page stays readable; the route is reviewed with the package. Against:
+  every such page is restructured by hand, and the function is the demo's,
+  not three's.
+- **sae marks lowered page code when it loads.** For: no restructuring.
+  Against: sae needs the hashing and marking at load time (acorn's work,
+  in the page host), a route's identity then depends on the lowerer's
+  version, and it is code transformed at run time, which the design keeps
+  out.
+
+Either way the kernel needs what the vocabulary does not have yet:
+
+- **A closure's identity.** Object3D's quaternion callback is a closure
+  made per object (`onQuaternionChange`), so `same` against one reference
+  cannot hold. A check that a closure is an instance of a known function
+  (the same function bytecode) and that it captured this object's own
+  rotation, or the kernel declines for any object whose callback is not
+  provably Object3D's.
+- **Writing many objects' properties.** The loop leaves the dummy's
+  position, quaternion, rotation, scale and matrix, and the colour, as the
+  last instance's: the shell would store those twenty-odd values once,
+  after the kernel, as the Euler and decompose shells do now.
 
 ## Platforms
 

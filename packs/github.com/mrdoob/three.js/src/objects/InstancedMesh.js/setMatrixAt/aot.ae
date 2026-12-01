@@ -1,0 +1,32 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-FileCopyrightText: 2010-2025 three.js authors
+// SPDX-License-Identifier: MIT
+// three's InstancedMesh.setMatrixAt: matrix.toArray(instanceMatrix.array,
+// index * 16), that is, array[offset + i] = elements[i] for i < 16, each
+// rounded to float32 by the store.
+//
+// io: number 0 index; arrays 0 a copy of matrix.elements (Numbers), 1 the
+// instance matrices (Float32Array, writable).
+// Declines unless offset = index * 16 is a whole number with all 16
+// elements inside the array (outside it, the JavaScript's stores are
+// dropped, some or all), and elements has at least 16 (the JavaScript
+// would store undefined, NaN).
+//
+// Portions Copyright 2010-2025 three.js authors (MIT): three.js's
+// src/objects/InstancedMesh.js setMatrixAt and src/math/Matrix4.js
+// toArray, transcribed.
+import io
+
+set(h: io.Io) -> int {
+    off = io.num(h, 0) * 16.0
+    if off != off || off < 0.0 || off > 9007199254740992.0 { return 1 }
+    long o = off as long
+    if (o as float) != off { return 1 }
+    if o + 16 > io.len(h, 1) || io.len(h, 0) < 16 { return 1 }
+    long i = 0
+    while i < 16 {
+        io.set_f32(h, 1, o + i, io.f64(h, 0, i))
+        i = i + 1
+    }
+    return 0
+}

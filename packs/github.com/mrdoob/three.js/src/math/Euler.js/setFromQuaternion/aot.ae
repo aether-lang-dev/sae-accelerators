@@ -1,0 +1,146 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-FileCopyrightText: 2010-2025 three.js authors
+// SPDX-License-Identifier: MIT
+// three's Euler.setFromQuaternion, its arithmetic: the module's scratch
+// matrix as _matrix.makeRotationFromQuaternion(q) leaves it (Matrix4.compose
+// with position (0, 0, 0) and scale (1, 1, 1)), then setFromRotationMatrix's
+// angles for the order (the argument, or this._order when it is undefined),
+// with MathUtils.clamp, Math.asin, Math.atan2 and Math.abs as it calls them.
+// asin and atan2 are the C library's, as quickjs-ng's are.
+//
+// io: numbers 0-3 q._x _y _z _w, 4-6 this._x _y _z (checked, not used), 7
+// the order argument (0 undefined, then 1 XYZ ... 6 XZY), 8 this._order
+// (0 XYZ ... 5 XZY); arrays 0 a copy of _matrix.elements (numarr:w, stored
+// back), 1 the results: x, y, z, the order's number.
+// The same operations in the same order as the JavaScript (-ffp-contract=off).
+//
+// Portions Copyright 2010-2025 three.js authors (MIT): three.js's
+// src/math/Euler.js setFromQuaternion and setFromRotationMatrix,
+// src/math/Matrix4.js makeRotationFromQuaternion and compose, and
+// src/math/MathUtils.js clamp, transcribed.
+import io
+import std.math
+
+// MathUtils.clamp(v, -1, 1): Math.max(-1, Math.min(1, v)).
+clamp1(v: float) -> float {
+    if v != v { return v }
+    if v < -1.0 { return -1.0 }
+    if v > 1.0 { return 1.0 }
+    return v
+}
+
+absf(v: float) -> float {
+    if v < 0.0 { return -v }
+    if v == 0.0 { return 0.0 }
+    return v
+}
+
+euler(h: io.Io) -> int {
+    if io.len(h, 0) < 16 || io.len(h, 1) < 4 { return 1 }
+    order = io.num(h, 7) - 1.0
+    if order < 0.0 { order = io.num(h, 8) }
+    x = io.num(h, 0)
+    y = io.num(h, 1)
+    z = io.num(h, 2)
+    w = io.num(h, 3)
+    x2 = x + x
+    y2 = y + y
+    z2 = z + z
+    xx = x * x2
+    xy = x * y2
+    xz = x * z2
+    yy = y * y2
+    yz = y * z2
+    zz = z * z2
+    wx = w * x2
+    wy = w * y2
+    wz = w * z2
+    m11 = (1.0 - (yy + zz)) * 1.0
+    m21 = (xy + wz) * 1.0
+    m31 = (xz - wy) * 1.0
+    m12 = (xy - wz) * 1.0
+    m22 = (1.0 - (xx + zz)) * 1.0
+    m32 = (yz + wx) * 1.0
+    m13 = (xz + wy) * 1.0
+    m23 = (yz - wx) * 1.0
+    m33 = (1.0 - (xx + yy)) * 1.0
+    io.set_f64(h, 0, 0, m11)
+    io.set_f64(h, 0, 1, m21)
+    io.set_f64(h, 0, 2, m31)
+    io.set_f64(h, 0, 3, 0.0)
+    io.set_f64(h, 0, 4, m12)
+    io.set_f64(h, 0, 5, m22)
+    io.set_f64(h, 0, 6, m32)
+    io.set_f64(h, 0, 7, 0.0)
+    io.set_f64(h, 0, 8, m13)
+    io.set_f64(h, 0, 9, m23)
+    io.set_f64(h, 0, 10, m33)
+    io.set_f64(h, 0, 11, 0.0)
+    io.set_f64(h, 0, 12, 0.0)
+    io.set_f64(h, 0, 13, 0.0)
+    io.set_f64(h, 0, 14, 0.0)
+    io.set_f64(h, 0, 15, 1.0)
+    ex = 0.0
+    ey = 0.0
+    ez = 0.0
+    if order == 0.0 {
+        ey = math.asin(clamp1(m13))
+        if absf(m13) < 0.9999999 {
+            ex = math.atan2(-m23, m33)
+            ez = math.atan2(-m12, m11)
+        } else {
+            ex = math.atan2(m32, m22)
+            ez = 0.0
+        }
+    } else if order == 1.0 {
+        ex = math.asin(-clamp1(m23))
+        if absf(m23) < 0.9999999 {
+            ey = math.atan2(m13, m33)
+            ez = math.atan2(m21, m22)
+        } else {
+            ey = math.atan2(-m31, m11)
+            ez = 0.0
+        }
+    } else if order == 2.0 {
+        ex = math.asin(clamp1(m32))
+        if absf(m32) < 0.9999999 {
+            ey = math.atan2(-m31, m33)
+            ez = math.atan2(-m12, m22)
+        } else {
+            ey = 0.0
+            ez = math.atan2(m21, m11)
+        }
+    } else if order == 3.0 {
+        ey = math.asin(-clamp1(m31))
+        if absf(m31) < 0.9999999 {
+            ex = math.atan2(m32, m33)
+            ez = math.atan2(m21, m11)
+        } else {
+            ex = 0.0
+            ez = math.atan2(-m12, m22)
+        }
+    } else if order == 4.0 {
+        ez = math.asin(clamp1(m21))
+        if absf(m21) < 0.9999999 {
+            ex = math.atan2(-m23, m22)
+            ey = math.atan2(-m31, m11)
+        } else {
+            ex = 0.0
+            ey = math.atan2(m13, m33)
+        }
+    } else {
+        ez = math.asin(-clamp1(m12))
+        if absf(m12) < 0.9999999 {
+            ex = math.atan2(m32, m22)
+            ey = math.atan2(m13, m11)
+        } else {
+            ex = math.atan2(-m23, m33)
+            ey = 0.0
+        }
+    }
+    io.set_f64(h, 1, 0, ex)
+    io.set_f64(h, 1, 1, ey)
+    io.set_f64(h, 1, 2, ez)
+    io.set_f64(h, 1, 3, order)
+    return 0
+}

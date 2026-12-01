@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# three's Matrix4.prototype.decompose(position, quaternion, scale), as a
+# shell route: the arithmetic (the determinant, the three scales, the
+# module's scratch matrix scaled to a pure rotation) in a kernel; the
+# stores and quaternion.setFromRotationMatrix stay JavaScript, in the
+# order three makes them.
+source github.com/mrdoob/three.js
+npm three
+license MIT
+versions r187 0.187.0
+module src/math/Matrix4.js
+function Matrix4.decompose
+hash 4b4bb7006dc4af022520871196fad5a05d8a09258fc9be2fb80fb2b1ad681103
+shell shell.js
+ref Matrix4.prototype.determinantAffine
+ref Vector3.prototype.set
+ref Vector3.prototype.length
+ref Matrix4.prototype.copy
+# refs[4]: the results (position x y z, scale x y z)
+ref new Float64Array( 6 )
+kernel decompose
+kspec decompose params refs self position v1 m1
+kspec decompose same self.determinantAffine refs.0
+kspec decompose same v1.set refs.1
+kspec decompose same v1.length refs.2
+kspec decompose same m1.copy refs.3
+# position's stores come before the arithmetic in three's order: no setter
+# or proxy there may change this matrix first.
+kspec decompose num position.x
+kspec decompose num position.y
+kspec decompose num position.z
+kspec decompose numarr self.elements
+kspec decompose numarr:w m1.elements
+kspec decompose ta:f64w refs.4
+# Admitted on: test.js beside this, 2,817 lines identical routed and not,
+# the kernel taken 2,596 times and 195 falling back (zero determinants and
+# the refusals); a determinant's sign test moved and -0 taken for nonzero
+# were each caught. Into an Object3D, with Euler.setFromQuaternion's
+# route, 10,000 calls: 13.2 -> 5.65 ms (Apple M6 Mac, 2026-12-01).

@@ -1,0 +1,92 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# three's InstancedMesh.prototype.computeBoundingSphere(), as a shell
+# route: its own body (shell.js), with the loop over the instances (each
+# instance's matrix read, the geometry's sphere moved by it, the union
+# taken) offered to a kernel (aot.ae).
+source github.com/mrdoob/three.js
+npm three
+license MIT
+versions r187 0.187.0
+module src/objects/InstancedMesh.js
+function InstancedMesh.computeBoundingSphere
+hash 27de3ead9b40ded5b33b1e276410e2cd0b64ca113c121cbf5cfe242e8e8f4dc2
+shell shell.js
+# Every method the loop calls, down to Vector3's, captured when the module
+# has loaded. Sphere.js's own scratch vectors are Vector3s: _sphere.center
+# is one too, so its lookups stand for theirs.
+ref InstancedMesh.prototype.getMatrixAt
+ref Matrix4.prototype.fromArray
+ref Sphere.prototype.copy
+ref Sphere.prototype.applyMatrix4
+ref _sphere.center.copy
+ref _sphere.center.applyMatrix4
+ref Matrix4.prototype.getMaxScaleOnAxis
+ref Sphere.prototype.union
+ref Sphere.prototype.isEmpty
+ref Sphere.prototype.expandByPoint
+ref _sphere.center.equals
+ref _sphere.center.addScaledVector
+ref _sphere.center.subVectors
+ref _sphere.center.setLength
+ref _sphere.center.normalize
+ref _sphere.center.divideScalar
+ref _sphere.center.multiplyScalar
+ref _sphere.center.length
+ref _sphere.center.add
+ref _sphere.center.sub
+ref _sphere.center.lengthSq
+ref Sphere.prototype.makeEmpty
+ref _sphere.center.set
+# refs[23]: the sphere the loop leaves (center x y z, radius), then 1 if
+# the loop stored into its center, 1 if into its radius
+ref new Float64Array( 6 )
+kernel sphere
+kspec sphere params refs mesh geometry count lm sph
+kspec sphere same mesh.getMatrixAt refs.0
+kspec sphere same lm.fromArray refs.1
+kspec sphere same lm.getMaxScaleOnAxis refs.6
+kspec sphere same sph.copy refs.2
+kspec sphere same sph.applyMatrix4 refs.3
+kspec sphere same sph.isEmpty refs.8
+kspec sphere same sph.center.copy refs.4
+kspec sphere same sph.center.applyMatrix4 refs.5
+kspec sphere same sph.center.subVectors refs.12
+kspec sphere same sph.center.setLength refs.13
+kspec sphere same sph.center.normalize refs.14
+kspec sphere same sph.center.divideScalar refs.15
+kspec sphere same sph.center.multiplyScalar refs.16
+kspec sphere same sph.center.length refs.17
+kspec sphere same sph.center.add refs.18
+kspec sphere same sph.center.sub refs.19
+kspec sphere same sph.center.lengthSq refs.20
+# the mesh's sphere: emptied by the original makeEmpty just before (so its
+# center and radius are writable data), then the original union's methods
+kspec sphere same mesh.boundingSphere.makeEmpty refs.21
+kspec sphere same mesh.boundingSphere.center.set refs.22
+kspec sphere same mesh.boundingSphere.union refs.7
+kspec sphere same mesh.boundingSphere.isEmpty refs.8
+kspec sphere same mesh.boundingSphere.copy refs.2
+kspec sphere same mesh.boundingSphere.expandByPoint refs.9
+kspec sphere same mesh.boundingSphere.center.copy refs.4
+kspec sphere same mesh.boundingSphere.center.equals refs.10
+kspec sphere same mesh.boundingSphere.center.addScaledVector refs.11
+# the loop reads the geometry's sphere while it writes the mesh's
+kspec sphere distinct mesh.boundingSphere geometry.boundingSphere
+kspec sphere num count
+kspec sphere num mesh.boundingSphere.center.x
+kspec sphere num mesh.boundingSphere.center.y
+kspec sphere num mesh.boundingSphere.center.z
+kspec sphere num mesh.boundingSphere.radius
+kspec sphere num geometry.boundingSphere.center.x
+kspec sphere num geometry.boundingSphere.center.y
+kspec sphere num geometry.boundingSphere.center.z
+kspec sphere num geometry.boundingSphere.radius
+kspec sphere ta:f32 mesh.instanceMatrix.array
+kspec sphere ta:f64w refs.23
+# Admitted on: test.js beside this (harness/difftest.sh), 563 lines
+# identical routed and not, the kernel taken 257 times and 16 refusals
+# falling back; a changed expandByPoint factor, a reassociated w and
+# union's Math.max dropped each caught. In three's
+# webgl_instancing_dynamic frame (harness/instancing.js), 10,000
+# instances: 8.30 -> 0.043 ms (Apple M6 Mac, 2026-12-01).
