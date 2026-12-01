@@ -112,9 +112,16 @@ A kernel's spec (`kspec <name> ...` lines; the first is `params`):
 | `false a.normalized` | `a`'s own data property is `false` |
 | `int a.itemSize` | an own data property holding a whole Number in 0..2^31-1: the next number |
 | `num a.count` | an own data property holding a Number: the next number |
-| `ta:f32 a.array`, `ta:f32w ...`, `ta:u8\|u16\|u32 ...` | an own data property (or the argument itself, without a dot) holding a typed array of one of those types (`w`: its buffer writable), not detached, out of bounds or shared: the next pointer, and its length and type as the next two numbers |
+| `ta:f32 a.array`, `ta:f32w ...`, `ta:u8\|u16\|u32 ...` | an own data property (or the argument itself, without a dot) holding a typed array of one of those types (`w`: its buffer writable), not detached, out of bounds or shared: the next io array (its length and type through `io.len`, `io.type_of`) |
+| `numarr t` | a dense Array of Numbers, or a typed array of numbers (not BigInt, not Float16): its values copied as doubles: the next io array, read-only |
+| `numarr:w m.elements` | a fast Array of Numbers, copied as doubles the kernel may write; when the kernel did the work, every element is stored back (a fast Array's elements are ordinary writable data properties, so the stores run nothing and cannot fail). One Array is never copied twice in a call (the kernel would not see its own writes): a second `numarr` of it declines |
+| `distinct a.x b.y` | two objects that must not be one (a loop that reads one while it writes the other) |
+| `enum a.order XYZ YXZ =undefined` | one of a few fixed values, bare words being strings and `=undefined`, `=true`, `=false` those values: its position in the list as the next number. A string primitive's characters are compared without running anything |
 
-| `numarr t` | a dense Array of Numbers, or a typed array of numbers (not BigInt, not Float16): its values copied as doubles (the kernel may use the copy as scratch), its length and -1 as the next two numbers |
+A path may go deeper than one name, `mesh.boundingSphere.center.x`, up to
+four names after its base: every step is an own data property of a
+non-proxy object, read the same way. For `same`, the last name is looked
+up as a call finds it and the ones before it are own data properties.
 
 Typed-array types: `u8 u8c u16 u32 i32 f32 f64`.
 
@@ -200,7 +207,7 @@ any point.
 
 ## What the engine must give
 
-Three things contrib.quickjs does not have yet. All are small; all belong
+Four things contrib.quickjs does not have yet. All are small; all belong
 upstream (aether's contrib.quickjs, by PR), and this repository uses
 stand-ins until then.
 
@@ -225,6 +232,17 @@ stand-ins until then.
    the code. Upstream, contrib.quickjs would offer
    `quickjs.install_routes(q, table, n)` itself, with the dispatcher in
    its C.
+
+4. **Own data properties read from the shape.** `JS_GetOwnProperty`
+   builds a whole property descriptor (value, getter, setter, flags) to say
+   what one property holds. `JS_GetOwnDataPropertyFast` and
+   `JS_LookupDataPropertyFast` (runtime/engine/fast-array.c) read an
+   ordinary object's shape directly, and answer "ask the slow way" for
+   anything exotic (an Array's indices, a typed array, a module binding, a
+   lazily made built-in), so they decide nothing differently. A kernel with
+   a dozen checks (`InstancedMesh.computeBoundingSphere`'s has 38) spends
+   most of a small call in them: the instancing frame went from 15.6 to
+   14.6 ms on the Mac with these.
 
 ## Numbers
 

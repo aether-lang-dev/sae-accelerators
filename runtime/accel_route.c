@@ -30,6 +30,8 @@
  *                                of at least 16 elements: the route's
  *                                output is written there
  *     ret this | undefined | f64 what the call returns (f64: the next output)
+ * A path may go deeper (a.b.c.d, up to four names): each step an own data
+ * property, read the same way.
  * Inputs are laid out in `in` order in one double array, outputs in `out`
  * order (then the f64 return) in another.
  *
@@ -57,16 +59,21 @@ extern size_t aether_string_length(const void *s);
 
 enum { OP_IN = 1, OP_OUT = 2,
        /* a kernel's lines (a spec whose first line is `kernel`) */
-       OP_SAME = 3, OP_FALSE = 4, OP_INT = 5, OP_NUM = 6, OP_TA = 7, OP_NUMARR = 8 };
+       OP_SAME = 3, OP_FALSE = 4, OP_INT = 5, OP_NUM = 6, OP_TA = 7, OP_NUMARR = 8, OP_DISTINCT = 9, OP_ENUM = 10 };
+#define MAX_ENUM 8
+enum { EN_STR = 0, EN_UNDEFINED = 1, EN_TRUE = 2, EN_FALSE = 3 };
 enum { K_F64S = 1, K_NUM = 2 };
 /* OP_TA's element types: a bit per JSTypedArrayEnum it accepts */
 #define TA_BIT(t) (1u << (t))
 enum { RET_UNDEFINED = 0, RET_THIS = 1, RET_F64 = 2 };
 
+#define MAX_PATH 4
+
 typedef struct {
     int op, kind;
     int base;          /* -1 = this, else the parameter's index */
-    JSAtom prop;       /* JS_ATOM_NULL: the base value itself */
+    JSAtom path[MAX_PATH];   /* npath own data properties, from base */
+    int npath;         /* 0: the base value itself */
     int count;         /* elements, for K_F64S */
     int at;            /* first slot in the input or output array */
     /* kernels */
@@ -75,6 +82,13 @@ typedef struct {
     int refs_base;     /* OP_SAME: the refs parameter */
     uint32_t ref;      /* OP_SAME: the index in refs */
     int pslot;         /* OP_TA: its pointer's slot */
+    int writeback;     /* OP_NUMARR: numarr:w, stored back after the kernel */
+    int base2;         /* OP_DISTINCT: the second value's parameter */
+    JSAtom path2[MAX_PATH];
+    int npath2;
+    int nenum;         /* OP_ENUM: the values it may be, each as a number */
+    int enum_kind[MAX_ENUM];
+    char enum_str[MAX_ENUM][24];
 } AccelOp;
 
 #define MAX_OPS 64
@@ -106,8 +120,17 @@ static Accel *accel_of_(JSContext *ctx) { return (Accel *)JS_GetRuntimeOpaque(JS
 /* Reads base's own data property `prop` without running anything a script
  * wrote: no proxy, no getter. 1 with *out owned, 0 when the assumption
  * fails, -1 on an exception (none is expected: only exotic objects throw). */
+extern int JS_GetOwnDataPropertyFast(JSContext *ctx, JSValueConst obj, JSAtom prop, JSValue *out);
+extern int JS_LookupDataPropertyFast(JSContext *ctx, JSValueConst obj, JSAtom prop, JSValue *out);
+extern int JS_StringIsLatin1(JSValueConst v, const char *s, size_t n);
+
 static int own_data_(JSContext *ctx, JSValueConst base, JSAtom prop, JSValue *out, int *writable) {
     if (!JS_IsObject(base) || JS_IsProxy(base)) return 0;
+    if (!writable) {
+        /* the shape's own entry when it is plain (runtime/engine/fast-array.c) */
+        int f = JS_GetOwnDataPropertyFast(ctx, base, prop, out);
+        if (f >= 0) return f;
+    }
     JSPropertyDescriptor d;
     int r = JS_GetOwnProperty(ctx, &d, base, prop);
     if (r <= 0) return r;
@@ -121,15 +144,28 @@ static int own_data_(JSContext *ctx, JSValueConst base, JSAtom prop, JSValue *ou
     return 1;
 }
 
-/* The value an op starts from: this, or a parameter, then .prop if any. */
+/* base, then each name of path in turn, every step an own data property. */
+static int walk_(JSContext *ctx, JSValueConst base, const JSAtom *path, int npath, JSValue *out) {
+    JSValue v = JS_DupValue(ctx, base);
+    for (int i = 0; i < npath; i++) {
+        JSValue next;
+        int r = own_data_(ctx, v, path[i], &next, NULL);
+        JS_FreeValue(ctx, v);
+        if (r <= 0) return r;
+        v = next;
+    }
+    *out = v;
+    return 1;
+}
+
+/* The value an op starts from: this, or a parameter, then its path. */
 static int op_value_(JSContext *ctx, const AccelOp *o, JSValueConst this_val, int argc, JSValueConst *args,
                      JSValue *out) {
     JSValueConst base;
     if (o->base < 0) base = this_val;
     else if (o->base < argc) base = args[o->base];
     else return 0;
-    if (o->prop == JS_ATOM_NULL) { *out = JS_DupValue(ctx, base); return 1; }
-    return own_data_(ctx, base, o->prop, out, NULL);
+    return walk_(ctx, base, o->path, o->npath, out);
 }
 
 /* The engine change routes need (runtime/engine/fast-array.c): a plain
@@ -258,6 +294,10 @@ static JSValue route_(JSContext *ctx, JSValueConst this_unused, int argc, JSValu
  * getter. 1 with *out owned, 0 when that cannot be done safely or it is
  * not there. */
 static int lookup_(JSContext *ctx, JSValueConst obj, JSAtom prop, JSValue *out) {
+    if (JS_IsObject(obj) && !JS_IsProxy(obj)) {
+        int f = JS_LookupDataPropertyFast(ctx, obj, prop, out);
+        if (f >= 0) return f;
+    }
     JSValue o = JS_DupValue(ctx, obj);
     for (int depth = 0; depth < 32; depth++) {
         if (!JS_IsObject(o) || JS_IsProxy(o)) { JS_FreeValue(ctx, o); return 0; }
@@ -280,6 +320,16 @@ static int lookup_(JSContext *ctx, JSValueConst obj, JSAtom prop, JSValue *out) 
     return 0;
 }
 
+/* Room for a numarr's copy: from the call's pool while it lasts, else
+ * malloc'ed (and listed, to be freed after the call). NULL if neither. */
+static double *copy_buf_(double *pool, int *pooled, uint32_t count, double **copies, int *ncopies) {
+    if (count <= (uint32_t)(256 - *pooled)) { double *d = pool + *pooled; *pooled += (int)count; return d; }
+    if (*ncopies == MAX_OPS) return NULL;
+    double *d = (double *)malloc(sizeof(double) * (count ? count : 1));
+    if (d) copies[(*ncopies)++] = d;
+    return d;
+}
+
 /* __ae_kernel(index, ...args): true when kernel `index` did the work,
  * false when an assumption did not hold or it declined (the shell then
  * runs the original JavaScript). Nothing before that can be observed. */
@@ -296,6 +346,20 @@ static JSValue kernel_(JSContext *ctx, JSValueConst this_unused, int argc, JSVal
     accel_io_clear(&io);
     double *copies[MAX_OPS];
     int ncopies = 0;
+    /* small copies come from here, not malloc: a per-call 4x4 matrix is
+     * the common case, and malloc was a fifth of such a call */
+    double pool[256];
+    int pooled = 0;
+    /* numarr:w: the Arrays to store back into, once the kernel is done */
+    JSValue wb_arr[ACCEL_IO_ARRAYS];
+    JSValue *wb_vals[ACCEL_IO_ARRAYS];
+    double *wb_src[ACCEL_IO_ARRAYS];
+    uint32_t wb_n[ACCEL_IO_ARRAYS];
+    int nwb = 0;
+    /* every numarr's Array, so that no Array is copied twice: two copies
+     * of one Array would not see each other's writes as the loop does */
+    void *seen[ACCEL_IO_ARRAYS];
+    int nseen = 0;
     int ok = 1;
     for (int k = 0; k < rt->nops && ok == 1; k++) {
         const AccelOp *o = &rt->ops[k];
@@ -304,8 +368,11 @@ static JSValue kernel_(JSContext *ctx, JSValueConst this_unused, int argc, JSVal
             JSValueConst refs = o->refs_base < nargs ? args[o->refs_base] : JS_UNDEFINED;
             JSValue *rv; uint32_t rc;
             if (!JS_GetFastArray(ctx, refs, &rv, &rc) || o->ref >= rc) { ok = 0; break; }
-            JSValue m;
-            int r = lookup_(ctx, base, o->prop, &m);
+            JSValue holder, m;
+            int r = walk_(ctx, base, o->path, o->npath - 1, &holder);
+            if (r <= 0) { ok = r; break; }
+            r = lookup_(ctx, holder, o->path[o->npath - 1], &m);
+            JS_FreeValue(ctx, holder);
             if (r <= 0) { ok = r; break; }
             int same = JS_IsObject(m) && JS_IsObject(rv[o->ref]) &&
                        JS_VALUE_GET_PTR(m) == JS_VALUE_GET_PTR(rv[o->ref]);
@@ -316,7 +383,40 @@ static JSValue kernel_(JSContext *ctx, JSValueConst this_unused, int argc, JSVal
         JSValue v;
         int r = op_value_(ctx, o, JS_UNDEFINED, nargs, args, &v);
         if (r <= 0) { ok = r; break; }
-        if (o->op == OP_FALSE) {
+        if (o->op == OP_ENUM) {
+            /* one of a few fixed values (strings, undefined, true, false):
+             * its position in the list, as the next number. A string
+             * primitive's bytes are read without running anything. */
+            int found = -1;
+            for (int e = 0; e < o->nenum && found < 0; e++) {
+                int k = o->enum_kind[e];
+                if (k == EN_UNDEFINED) { if (JS_IsUndefined(v)) found = e; }
+                else if (k == EN_TRUE || k == EN_FALSE) {
+                    if (JS_IsBool(v) && JS_ToBool(ctx, v) == (k == EN_TRUE)) found = e;
+                } else if (JS_IsString(v) && JS_StringIsLatin1(v, o->enum_str[e], strlen(o->enum_str[e])) >= 0) {
+                    if (JS_StringIsLatin1(v, o->enum_str[e], strlen(o->enum_str[e]))) found = e;
+                } else if (JS_IsString(v)) {
+                    size_t len;
+                    const char *str = JS_ToCStringLen(ctx, &len, v);
+                    if (!str) { ok = -1; break; }
+                    if (len == strlen(o->enum_str[e]) && memcmp(str, o->enum_str[e], len) == 0) found = e;
+                    JS_FreeCString(ctx, str);
+                }
+            }
+            if (ok == 1 && (found < 0 || io.nnums == ACCEL_IO_NUMS)) ok = 0;
+            if (ok == 1) io.num[io.nnums++] = (double)found;
+        } else if (o->op == OP_DISTINCT) {
+            /* two objects that must not be one: a kernel reading one and
+             * writing the other would see neither as the loop does */
+            JSValue v2;
+            JSValueConst b2 = o->base2 < nargs ? args[o->base2] : JS_UNDEFINED;
+            r = walk_(ctx, b2, o->path2, o->npath2, &v2);
+            if (r <= 0) ok = r;
+            else {
+                if (!JS_IsObject(v) || !JS_IsObject(v2) || JS_VALUE_GET_PTR(v) == JS_VALUE_GET_PTR(v2)) ok = 0;
+                JS_FreeValue(ctx, v2);
+            }
+        } else if (o->op == OP_FALSE) {
             if (!JS_IsBool(v) || JS_ToBool(ctx, v)) ok = 0;
         } else if (o->op == OP_INT || o->op == OP_NUM) {
             double d;
@@ -332,19 +432,34 @@ static JSValue kernel_(JSContext *ctx, JSValueConst this_unused, int argc, JSVal
              * as scratch. */
             JSValue *fv; uint32_t count; void *tp; int type, writable;
             double *d = NULL;
-            if (JS_GetFastArray(ctx, v, &fv, &count)) {
-                d = (double *)malloc(sizeof(double) * (count ? count : 1));
+            if (JS_IsObject(v)) {
+                for (int i = 0; i < nseen; i++) if (seen[i] == JS_VALUE_GET_PTR(v)) ok = 0;
+                if (nseen < ACCEL_IO_ARRAYS) seen[nseen++] = JS_VALUE_GET_PTR(v);
+            }
+            if (ok != 1) {
+                /* refused above */
+            } else if (JS_GetFastArray(ctx, v, &fv, &count)) {
+                d = copy_buf_(pool, &pooled, count, copies, &ncopies);
+                if (!d) ok = 0;
                 for (uint32_t i = 0; i < count && ok == 1; i++) {
                     int tag = JS_VALUE_GET_TAG(fv[i]);
                     if (tag == JS_TAG_INT) d[i] = (double)JS_VALUE_GET_INT(fv[i]);
                     else if (JS_TAG_IS_FLOAT64(tag)) d[i] = JS_VALUE_GET_FLOAT64(fv[i]);
                     else ok = 0;
                 }
-            } else if (JS_GetTypedArrayData(ctx, v, &tp, &count, &type, &writable) &&
+                if (ok == 1 && o->writeback) {
+                    if (nwb == ACCEL_IO_ARRAYS) ok = 0;
+                    else {
+                        wb_arr[nwb] = JS_DupValue(ctx, v); wb_vals[nwb] = fv;
+                        wb_src[nwb] = d; wb_n[nwb] = count; nwb++;
+                    }
+                }
+            } else if (!o->writeback && JS_GetTypedArrayData(ctx, v, &tp, &count, &type, &writable) &&
                        type != JS_TYPED_ARRAY_BIG_INT64 && type != JS_TYPED_ARRAY_BIG_UINT64 &&
                        type != JS_TYPED_ARRAY_FLOAT16) {
-                d = (double *)malloc(sizeof(double) * (count ? count : 1));
-                for (uint32_t i = 0; i < count; i++) {
+                d = copy_buf_(pool, &pooled, count, copies, &ncopies);
+                if (!d) ok = 0;
+                for (uint32_t i = 0; d && i < count; i++) {
                     switch (type) {
                     case JS_TYPED_ARRAY_UINT8C: case JS_TYPED_ARRAY_UINT8: d[i] = ((uint8_t *)tp)[i]; break;
                     case JS_TYPED_ARRAY_INT8: d[i] = ((int8_t *)tp)[i]; break;
@@ -357,12 +472,11 @@ static JSValue kernel_(JSContext *ctx, JSValueConst this_unused, int argc, JSVal
                     }
                 }
             } else ok = 0;
-            if (d) copies[ncopies++] = d;
             if (ok == 1 && io.narrays == ACCEL_IO_ARRAYS) ok = 0;
             if (ok == 1) {
-                /* the copy, read-only: a kernel writes only what the page sees */
+                /* the copy: read-only, but for numarr:w, which is stored back */
                 io.p[io.narrays] = d; io.type[io.narrays] = (int16_t)ACCEL_F64;
-                accel_io_limits(&io, io.narrays, count, 8, 0); io.narrays++;
+                accel_io_limits(&io, io.narrays, count, 8, o->writeback); io.narrays++;
             }
         } else if (o->op == OP_TA) {
             void *p; uint32_t count; int type, writable;
@@ -379,6 +493,18 @@ static JSValue kernel_(JSContext *ctx, JSValueConst this_unused, int argc, JSVal
     }
     int rc = 1;
     if (ok == 1) rc = a->call(idx, (double *)&io, NULL);
+    if (ok == 1 && rc == 0 && !io.fault) {
+        /* numarr:w. Each is a fast Array of Numbers, checked above, and
+         * nothing has run since (the kernel is pure Aether): its storage is
+         * still its own, its elements ordinary writable data properties,
+         * so these stores run nothing and cannot fail. */
+        for (int w = 0; w < nwb; w++)
+            for (uint32_t i = 0; i < wb_n[w]; i++) {
+                JS_FreeValue(ctx, wb_vals[w][i]);
+                wb_vals[w][i] = JS_NewFloat64(ctx, wb_src[w][i]);
+            }
+    }
+    for (int w = 0; w < nwb; w++) JS_FreeValue(ctx, wb_arr[w]);
     for (int i = 0; i < ncopies; i++) free(copies[i]);
     if (ok < 0) return JS_EXCEPTION;
     if (ok == 1 && (io.fault || (rc != 0 && io.wrote))) return broke_(ctx, rt, io.fault);
@@ -398,6 +524,24 @@ static int word_(const char **p, const char *end, char *buf, int cap) {
     }
     buf[n] = 0;
     return n;
+}
+
+/* Splits "base.a.b" in place: base stays in buf, the names become atoms.
+ * 0 when there are more than MAX_PATH. */
+static int path_(JSContext *ctx, char *buf, JSAtom *atoms, int *n) {
+    *n = 0;
+    char *dot = strchr(buf, '.');
+    if (!dot) return 1;
+    *dot = 0;
+    char *s = dot + 1;
+    for (;;) {
+        if (*n == MAX_PATH) return 0;
+        char *d = strchr(s, '.');
+        if (d) *d = 0;
+        atoms[(*n)++] = JS_NewAtom(ctx, s);
+        if (!d) return 1;
+        s = d + 1;
+    }
 }
 
 /* Parses one route's spec. "" when it is good, else why not (static text). */
@@ -425,15 +569,13 @@ static const char *parse_spec_(JSContext *ctx, AccelRoute *r, const char *s, siz
             char path[128], kind[32];
             word_(&p, end, path, sizeof path);
             word_(&p, end, kind, sizeof kind);
-            char *dot = strchr(path, '.');
-            if (dot) *dot = 0;
+            if (!path_(ctx, path, o->path, &o->npath)) return "a path is at most four names after its base";
             if (strcmp(path, "this") == 0) o->base = -1;
             else {
                 o->base = -2;
                 for (int i = 0; i < np; i++) if (strcmp(params[i], path) == 0) o->base = i;
                 if (o->base == -2) return "in/out names something that is not a parameter or this";
             }
-            o->prop = dot ? JS_NewAtom(ctx, dot + 1) : JS_ATOM_NULL;
             if (strcmp(kind, "num") == 0) {
                 if (o->op != OP_IN) return "num is an input (a parameter, or an own data property of one)";
                 o->kind = K_NUM; o->count = 1;
@@ -448,22 +590,48 @@ static const char *parse_spec_(JSContext *ctx, AccelRoute *r, const char *s, siz
         } else if (strcmp(w, "kernel") == 0) {
             r->kernel = 1;
         } else if (r->kernel && (strcmp(w, "same") == 0 || strcmp(w, "false") == 0 || strcmp(w, "int") == 0 ||
-                                 strcmp(w, "num") == 0 || strcmp(w, "numarr") == 0 || strncmp(w, "ta:", 3) == 0)) {
+                                 strcmp(w, "num") == 0 || strcmp(w, "numarr") == 0 || strcmp(w, "numarr:w") == 0 ||
+                                 strcmp(w, "distinct") == 0 || strcmp(w, "enum") == 0 || strncmp(w, "ta:", 3) == 0)) {
             if (r->nops == MAX_OPS) return "too many lines";
             AccelOp *o = &r->ops[r->nops++];
             char path[128];
             word_(&p, end, path, sizeof path);
-            char *dot = strchr(path, '.');
-            if (dot) *dot = 0;
+            if (!path_(ctx, path, o->path, &o->npath)) return "a path is at most four names after its base";
             o->base = -2;
             for (int i = 0; i < np; i++) if (strcmp(params[i], path) == 0) o->base = i;
             if (o->base == -2) return "a kernel line names something that is not a parameter";
-            o->prop = dot ? JS_NewAtom(ctx, dot + 1) : JS_ATOM_NULL;
-            if (strcmp(w, "same") == 0) {
+            if (strcmp(w, "enum") == 0) {
+                /* enum <path> a b =undefined ...: bare words are strings */
+                o->op = OP_ENUM;
+                while (p < end && *p != '\n' && *p != ';') {
+                    char x[64];
+                    if (word_(&p, end, x, sizeof x) == 0) break;
+                    if (o->nenum == MAX_ENUM) return "enum: at most 8 values";
+                    int e = o->nenum++;
+                    if (strcmp(x, "=undefined") == 0) o->enum_kind[e] = EN_UNDEFINED;
+                    else if (strcmp(x, "=true") == 0) o->enum_kind[e] = EN_TRUE;
+                    else if (strcmp(x, "=false") == 0) o->enum_kind[e] = EN_FALSE;
+                    else {
+                        if (strlen(x) >= sizeof o->enum_str[e]) return "enum: a string too long";
+                        o->enum_kind[e] = EN_STR;
+                        strcpy(o->enum_str[e], x);
+                    }
+                }
+                if (o->nenum == 0) return "enum <path> <value>...";
+                o->at = r->nin++;
+            } else if (strcmp(w, "distinct") == 0) {
+                char path2[128];
+                word_(&p, end, path2, sizeof path2);
+                if (!path_(ctx, path2, o->path2, &o->npath2)) return "a path is at most four names after its base";
+                o->op = OP_DISTINCT;
+                o->base2 = -2;
+                for (int i = 0; i < np; i++) if (strcmp(params[i], path2) == 0) o->base2 = i;
+                if (o->base2 == -2) return "distinct: the second names something that is not a parameter";
+            } else if (strcmp(w, "same") == 0) {
                 char ref[64];
                 word_(&p, end, ref, sizeof ref);
                 char *rdot = strchr(ref, '.');
-                if (!dot || !rdot) return "same <param>.<name> <refs>.<n>";
+                if (o->npath == 0 || !rdot) return "same <param>.<name> <refs>.<n>";
                 *rdot = 0;
                 o->op = OP_SAME;
                 o->refs_base = -2;
@@ -472,8 +640,9 @@ static const char *parse_spec_(JSContext *ctx, AccelRoute *r, const char *s, siz
                 o->ref = (uint32_t)atoi(rdot + 1);
             } else if (strcmp(w, "false") == 0) {
                 o->op = OP_FALSE;
-            } else if (strcmp(w, "numarr") == 0) {
+            } else if (strncmp(w, "numarr", 6) == 0) {
                 o->op = OP_NUMARR;
+                o->writeback = w[6] == ':';
                 o->pslot = r->nptrs++;
                 o->at = r->nin;
                 r->nin += 2;   /* its length, then -1 */

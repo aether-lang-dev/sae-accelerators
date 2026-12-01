@@ -37,3 +37,68 @@ JS_EXTERN bool JS_GetTypedArrayData(JSContext *ctx, JSValueConst obj, void **pp,
     *writablep = abuf->immutable ? 0 : 1;
     return true;
 }
+
+/* An object's own data property, read straight from its shape when that
+ * can be done without running anything: 1 with *out (a new reference) for
+ * an ordinary data property, 0 when there is no such own property or it
+ * is an accessor, -1 when the caller must ask the slow way
+ * (JS_GetOwnProperty): an exotic object (an Array's index, a typed array,
+ * a proxy is refused by the caller first), a module or global binding, a
+ * lazily made built-in. Routes read every input this way: the slow way
+ * builds a whole property descriptor, a fifth of a small kernel's call. */
+JS_EXTERN int JS_GetOwnDataPropertyFast(JSContext *ctx, JSValueConst obj, JSAtom prop, JSValue *out)
+{
+    (void)ctx;
+    if (JS_VALUE_GET_TAG(obj) != JS_TAG_OBJECT) return 0;
+    JSObject *p = JS_VALUE_GET_OBJ(obj);
+    JSProperty *pr;
+    JSShapeProperty *prs = find_own_property(&pr, p, prop);
+    if (prs) {
+        int t = prs->flags & JS_PROP_TMASK;
+        if (t == JS_PROP_NORMAL) { *out = js_dup(pr->u.value); return 1; }
+        if (t == JS_PROP_GETSET) return 0;
+        return -1;
+    }
+    return p->is_exotic ? -1 : 0;
+}
+
+/* The object on which a lookup of prop, the way a call finds a method,
+ * stops: walking the prototype chain through ordinary objects only. 1
+ * with *out (a new reference) the value of an ordinary data property, 0
+ * when it is an accessor or nowhere on the chain, -1 when the caller must
+ * walk the slow way (an exotic object or an unusual property on the way). */
+JS_EXTERN int JS_LookupDataPropertyFast(JSContext *ctx, JSValueConst obj, JSAtom prop, JSValue *out)
+{
+    (void)ctx;
+    if (JS_VALUE_GET_TAG(obj) != JS_TAG_OBJECT) return -1;
+    JSObject *p = JS_VALUE_GET_OBJ(obj);
+    for (int depth = 0; depth < 32 && p; depth++) {
+        if (p->is_exotic) return -1;
+        JSProperty *pr;
+        JSShapeProperty *prs = find_own_property(&pr, p, prop);
+        if (prs) {
+            int t = prs->flags & JS_PROP_TMASK;
+            if (t == JS_PROP_NORMAL) { *out = js_dup(pr->u.value); return 1; }
+            if (t == JS_PROP_GETSET) return 0;
+            return -1;
+        }
+        p = p->shape->proto;
+    }
+    return p ? -1 : 0;
+}
+
+/* Whether a string value is exactly these 8-bit characters, without
+ * flattening or copying it: 1 yes, 0 no, -1 the caller must ask the slow
+ * way (a rope). */
+JS_EXTERN int JS_StringIsLatin1(JSValueConst v, const char *s, size_t n)
+{
+    if (JS_VALUE_GET_TAG(v) != JS_TAG_STRING) return -1;
+    JSString *p = JS_VALUE_GET_STRING(v);
+    if (p->len != n) return 0;
+    if (p->is_wide_char) {
+        const uint16_t *w = str16(p);
+        for (size_t i = 0; i < n; i++) if (w[i] != (uint8_t)s[i]) return 0;
+        return 1;
+    }
+    return memcmp(str8(p), s, n) == 0;
+}
