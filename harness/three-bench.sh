@@ -23,6 +23,6 @@ target/run_js "target/build/github.com/mrdoob/three.js/bench.js" > target/bench-
 if [ "$(head -1 target/bench-plain.jsonl)" = "$(head -1 target/bench-routed.jsonl)" ]; then
   echo "check line: identical"
 else
-  echo "check line: DIFFERENT"; diff <(head -1 target/bench-plain.jsonl) <(head -1 target/bench-routed.jsonl) || true; exit 1
+  echo "check line: DIFFERENT"; head -1 target/bench-plain.jsonl target/bench-routed.jsonl; exit 1
 fi
 paste -d'\n' target/bench-plain.jsonl target/bench-routed.jsonl | tail -n +3
