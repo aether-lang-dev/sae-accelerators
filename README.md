@@ -59,6 +59,7 @@ instance matrices, colours and sphere byte-identical
 | Mac (M6) | 44.4 ms | 15.0 ms | 1.08 ms |
 | ghostbsd (i3-8109U, FreeBSD) | 165 ms | 62.0 ms | 5.16 ms |
 | ae-x64 (VM, shared at the time) | 279 ms | 108 ms | - |
+| cachyos (N100, under load) | 240 ms | 76 ms | 4.16 ms |
 
 V8 stays far ahead: what is left is the page's own loop, ten interpreted
 calls an instance (TODO.md, "Page code: when the loop is the cost").

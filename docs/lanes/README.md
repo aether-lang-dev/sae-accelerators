@@ -133,7 +133,9 @@ frame, ms, median of 5 processes (range):
 | Mac (M6) | 44.4 (44.3-44.6) | 15.0 (14.9-15.0) | 1.08 |
 | ghostbsd (i3-8109U, FreeBSD 15.1, clang 19) | 165 (164-165) | 62.0 (61.6-63.0) | 5.16 |
 | ae-x64 (VM) | 279 (263-289) | 108 (89-115) | - |
+| cachyos (N100), under load | 240 (156-292) | 76 (54-105) | 4.16 |
 
-ae-x64 was shared with another agent's sae run at the time: its spread
-is that. Aether 0.958.0 everywhere. Raw output beside this file as
+ae-x64 was shared with another agent's sae run at the time, and cachyos
+ran another agent's ae3d suites throughout (load 1.5 to 4.9 of its four
+cores): their spreads are that, and their numbers are not a baseline. Aether 0.958.0 everywhere. Raw output beside this file as
 `2026-12-01-*.txt`.
