@@ -6,14 +6,17 @@
 # the routes installed and without. The outputs must be identical, and the
 # routes the test names must have been taken (hits > 0) in the first run.
 #   harness/difftest.sh packs/github.com/mrdoob/three.js/src/math/Matrix4.js/compose/test.js
+# BUNDLE and RUN_JS name another bundle and its run_js (harness/thrae.sh's:
+# BUNDLE=target/thrae-loop.js RUN_JS=target/run_js_loop).
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 t=$1
 bundle=${BUNDLE:-target/build/github.com/mrdoob/three.js/core.js}
+run_js=${RUN_JS:-target/run_js}
 cat "$bundle" harness/difflib.js "$t" > target/difftest.js
-target/run_js --stats target/difftest.js > target/difftest-on.txt
-target/run_js --no-routes target/difftest.js > target/difftest-off.txt
+$run_js --stats target/difftest.js > target/difftest-on.txt
+$run_js --no-routes target/difftest.js > target/difftest-off.txt
 grep -v '^#' target/difftest-on.txt > target/difftest-on.cmp
 if ! cmp -s target/difftest-on.cmp target/difftest-off.txt; then
   echo "FAIL $t: the routed run differs from the JavaScript"

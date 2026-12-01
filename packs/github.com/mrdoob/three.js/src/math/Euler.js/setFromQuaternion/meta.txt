@@ -20,6 +20,13 @@ ref Matrix4.prototype.compose
 ref Euler.prototype.setFromRotationMatrix
 # refs[3]: the angles x y z, then the order's number (0 XYZ ... 5 XZY)
 ref new Float64Array( 4 )
+# refs[4] on: Math, and the functions of it the kernel does as the C library does (setFromRotationMatrix's Math.asin, atan2 and abs, and clamp's Math.max and min)
+ref Math
+ref Math.asin
+ref Math.atan2
+ref Math.abs
+ref Math.max
+ref Math.min
 kernel euler
 kspec euler params refs self q order m
 kspec euler same m.makeRotationFromQuaternion refs.0
@@ -39,6 +46,13 @@ kspec euler enum order =undefined XYZ YXZ ZXY ZYX YZX XZY
 kspec euler enum self._order XYZ YXZ ZXY ZYX YZX XZY
 kspec euler numarr:w m.elements
 kspec euler ta:f64w refs.3
+# Math, as the code finds it (no global let shadowing it), and its functions the originals
+kspec euler global Math refs.4
+kspec euler same refs.4.asin refs.5
+kspec euler same refs.4.atan2 refs.6
+kspec euler same refs.4.abs refs.7
+kspec euler same refs.4.max refs.8
+kspec euler same refs.4.min refs.9
 # Admitted on: test.js beside this, 1,410 lines identical routed and not,
 # the kernel taken 1,376 times and 9 refusals falling back; a flipped
 # atan2 sign and clamp's NaN rule were each caught. Part of decompose's

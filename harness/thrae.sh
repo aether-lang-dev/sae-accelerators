@@ -1,0 +1,44 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# thrae.js (three.js on sae: the three.js checkout's sae-port branch) built
+# three ways, for its routes' tests and the instancing frame:
+#   target/thrae-plain.js  sae-port/instancing/three-sae.js as written (THREE
+#                          global): the core, AeRenderer, the example's loop
+#   target/thrae-fn.js     marked with this repository's three.js packs
+#                          (fork-of github.com/mrdoob/three.js@r187: each
+#                          applies where thrae.js's function still hashes as
+#                          r187's), linked as target/run_js_fn
+#   target/thrae-loop.js   and thrae.js's own routes (its sae-port/accel,
+#                          the loop's among them), linked as target/run_js_loop
+# Needs target/accel and target/engine (README, "Run it") and esbuild.
+#   THRAE=../three.js ESBUILD=/path/to/esbuild harness/thrae.sh
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+THRAE=${THRAE:-../three.js}
+ESBUILD=${ESBUILD:-esbuild}
+W=target/src/github.com/aether-lang-dev/thrae.js@work
+# A copy of what the bundle needs, from the working tree (uncommitted work
+# included).
+rm -rf "$W"
+mkdir -p "$W/sae-port" "$W/examples/jsm/libs" "$W/examples/jsm/environments"
+cp -R "$THRAE/src" "$W/"
+cp -R "$THRAE/sae-port/instancing" "$THRAE/sae-port/accel" "$W/sae-port/"
+rm -rf "$W/sae-port/instancing/dist" "$W/sae-port/instancing/reference" "$W/sae-port/instancing/screenshots" "$W/sae-port/instancing/page"
+cp "$THRAE/examples/jsm/libs/tween.module.js" "$W/examples/jsm/libs/"
+cp "$THRAE/examples/jsm/environments/RoomEnvironment.js" "$W/examples/jsm/environments/"
+printf 'github.com/aether-lang-dev/thrae.js sae-port %s fork-of github.com/mrdoob/three.js@r187\n' "$W" > target/deps-thrae.txt
+bundle() {   # tree, out
+  "$ESBUILD" "$1/sae-port/instancing/three-sae.js" --bundle --format=iife --global-name=THREE --target=es2020 \
+      --log-level=warning --alias:three="$(cd "$1" && pwd)/src/Three.Core.js" --outfile="$2"
+}
+bundle "$W" target/thrae-plain.js
+target/accel build --deps target/deps-thrae.txt --out target/build-thrae-fn $(find packs -name meta.txt) > /dev/null
+target/accel build --deps target/deps-thrae.txt --out target/build-thrae-loop $(find packs "$W/sae-port/accel" -name meta.txt) > /dev/null
+bundle target/build-thrae-fn/github.com/aether-lang-dev/thrae.js target/thrae-fn.js
+bundle target/build-thrae-loop/github.com/aether-lang-dev/thrae.js target/thrae-loop.js
+for b in fn loop; do
+  AETHER_CFLAGS_EXTRA=-ffp-contract=off ae build --lib "target/engine:target/build-thrae-$b:runtime:." harness/run_js.ae -o "target/run_js_$b" > "target/run_js_$b.log" 2>&1 || { tail -20 "target/run_js_$b.log"; exit 1; }
+done
+grep -h '^applied\|^skipped' target/build-thrae-loop/report.txt | sed 's/ (route [0-9a-f]*)//'

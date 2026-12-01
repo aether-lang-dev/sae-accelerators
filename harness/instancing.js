@@ -15,10 +15,14 @@
 //   bundle (THREE global) + this, with FRAMES (and PROFILE) set first.
 // PROFILE: after the frames, each piece of the loop body timed alone over
 // the same 10,000 instances, to say where the frame goes.
+// LOOP: the loop is THREE.moveInstances (thrae.js's sae-port/instancing/
+// instances.js: the same loop as a function, which thrae.js routes whole;
+// harness/thrae.sh's bundles), not the copy here.
 // The loop body is the example's, as written (MIT, three.js authors).
 "use strict";
 if (typeof FRAMES === "undefined") globalThis.FRAMES = 200;
 if (typeof PROFILE === "undefined") globalThis.PROFILE = 0;
+if (typeof LOOP === "undefined") globalThis.LOOP = 0;
 const T = THREE;
 let seed = 12345;
 function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
@@ -84,7 +88,9 @@ function frame(time) {
   camera.lookAt(cameraTarget);
   camera.up.x = Math.sin(time / 400);
 
-  for (let i = 0; i < mesh.count; i++) {
+  if (LOOP) {
+    T.moveInstances(mesh, dummy, time, seeds, baseColors, color, colors, currentColorIndex, nextColorIndex, animation, maxDistance);
+  } else for (let i = 0; i < mesh.count; i++) {
     mesh.getMatrixAt(i, dummy.matrix);
     dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
     dummy.position.y = Math.abs(Math.sin((time + seeds[i]) * 2 + seeds[i]));

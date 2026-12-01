@@ -102,3 +102,95 @@ JS_EXTERN int JS_StringIsLatin1(JSValueConst v, const char *s, size_t n)
     }
     return memcmp(str8(p), s, n) == 0;
 }
+
+/* JS_GetOwnDataPropertyFast, and whether the property is writable: 1 with
+ * *out and *writablep for an ordinary data property, 0 for none or an
+ * accessor, -1 when the caller must ask the slow way. */
+JS_EXTERN int JS_GetOwnWritableDataPropertyFast(JSContext *ctx, JSValueConst obj, JSAtom prop, JSValue *out,
+                                                int *writablep)
+{
+    (void)ctx;
+    if (JS_VALUE_GET_TAG(obj) != JS_TAG_OBJECT) return 0;
+    JSObject *p = JS_VALUE_GET_OBJ(obj);
+    JSProperty *pr;
+    JSShapeProperty *prs = find_own_property(&pr, p, prop);
+    if (prs) {
+        int t = prs->flags & JS_PROP_TMASK;
+        if (t == JS_PROP_NORMAL) {
+            *out = js_dup(pr->u.value);
+            *writablep = (prs->flags & JS_PROP_WRITABLE) != 0;
+            return 1;
+        }
+        if (t == JS_PROP_GETSET) return 0;
+        return -1;
+    }
+    return p->is_exotic ? -1 : 0;
+}
+
+/* Whether fn is a closure made from the function named `name` whose code
+ * is in parent's own code: an ordinary bytecode function (not bound, not a
+ * C function, not a proxy) whose bytecode is one of the functions parent's
+ * bytecode creates (its constant pool), so it runs exactly that source.
+ * parent must be an ordinary bytecode function too (a class is its
+ * constructor's). 1 yes, 0 no. Reads nothing a script wrote. */
+JS_EXTERN int JS_IsClosureOf(JSContext *ctx, JSValueConst fn, JSValueConst parent, JSAtom name)
+{
+    (void)ctx;
+    if (JS_VALUE_GET_TAG(fn) != JS_TAG_OBJECT || JS_VALUE_GET_TAG(parent) != JS_TAG_OBJECT) return 0;
+    JSObject *f = JS_VALUE_GET_OBJ(fn), *pp = JS_VALUE_GET_OBJ(parent);
+    if (f->class_id != JS_CLASS_BYTECODE_FUNCTION || pp->class_id != JS_CLASS_BYTECODE_FUNCTION) return 0;
+    JSFunctionBytecode *b = f->u.func.function_bytecode, *pb = pp->u.func.function_bytecode;
+    if (!b || !pb || b->func_name != name) return 0;
+    for (int i = 0; i < pb->cpool_count; i++)
+        if (JS_VALUE_GET_TAG(pb->cpool[i]) == JS_TAG_FUNCTION_BYTECODE &&
+            JS_VALUE_GET_PTR(pb->cpool[i]) == (void *)b) return 1;
+    return 0;
+}
+
+/* The value closure fn's captured variable named var holds now: 1 with
+ * *out (a new reference), 0 when fn is not an ordinary bytecode function,
+ * captured no variable of that name, or it is not yet initialised. */
+JS_EXTERN int JS_GetClosureVar(JSContext *ctx, JSValueConst fn, JSAtom var, JSValue *out)
+{
+    (void)ctx;
+    if (JS_VALUE_GET_TAG(fn) != JS_TAG_OBJECT) return 0;
+    JSObject *f = JS_VALUE_GET_OBJ(fn);
+    if (f->class_id != JS_CLASS_BYTECODE_FUNCTION) return 0;
+    JSFunctionBytecode *b = f->u.func.function_bytecode;
+    if (!b || !f->u.func.var_refs) return 0;
+    for (int i = 0; i < b->closure_var_count; i++) {
+        if (b->closure_var[i].var_name != var) continue;
+        JSVarRef *r = f->u.func.var_refs[i];
+        if (!r || !r->pvalue) return 0;
+        JSValue v = *r->pvalue;
+        if (JS_VALUE_GET_TAG(v) == JS_TAG_UNINITIALIZED) return 0;
+        *out = js_dup(v);
+        return 1;
+    }
+    return 0;
+}
+
+/* Whether a global let, const or class of this name exists (it shadows the
+ * global object's property for code that names it). */
+JS_EXTERN int JS_GlobalLexicalHas(JSContext *ctx, JSAtom name)
+{
+    JSProperty *pr;
+    return find_own_property(&pr, JS_VALUE_GET_OBJ(ctx->global_var_obj), name) != NULL;
+}
+
+/* 1 when a get of prop on obj, the way `obj.prop` reads it, finds nothing:
+ * no own property of any kind on obj or along its prototype chain, every
+ * object on it ordinary (not exotic, not a proxy). 0 otherwise. */
+JS_EXTERN int JS_LookupAbsentFast(JSContext *ctx, JSValueConst obj, JSAtom prop)
+{
+    (void)ctx;
+    if (JS_VALUE_GET_TAG(obj) != JS_TAG_OBJECT) return 0;
+    JSObject *p = JS_VALUE_GET_OBJ(obj);
+    for (int depth = 0; depth < 32 && p; depth++) {
+        if (p->is_exotic || p->class_id == JS_CLASS_PROXY) return 0;
+        JSProperty *pr;
+        if (find_own_property(&pr, p, prop)) return 0;
+        p = p->shape->proto;
+    }
+    return p ? 0 : 1;
+}

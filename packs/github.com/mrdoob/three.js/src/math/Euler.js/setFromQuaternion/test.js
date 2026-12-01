@@ -52,6 +52,8 @@ const cases = {
   "frozen euler": (e) => { Object.freeze(e); return [quat(0), "XYZ", true]; },
   "setFromRotationMatrix on the euler": (e) => { e.setFromRotationMatrix = function (m, o, u) { log.push("sfrm " + o + " " + u); return Euler.prototype.setFromRotationMatrix.call(this, m, o, u); }; return [quat(0), undefined, undefined]; },
   "Matrix4.compose patched": () => { const c = Matrix4.prototype.compose; Matrix4.prototype.compose = function (p, q, s) { log.push("compose"); return c.call(this, p, q, s); }; return [quat(0), "ZYX", true, () => { Matrix4.prototype.compose = c; }]; },
+  "Math.atan2 patched": () => { const f = Math.atan2; Math.atan2 = function (y, x) { log.push("atan2"); return f(y, x); }; return [quat(0), "XYZ", true, () => { Math.atan2 = f; }]; },
+  "Math replaced": () => { const q = quat(0), M = Math, fake = Object.create(null); for (const k of Object.getOwnPropertyNames(M)) fake[k] = M[k]; fake.asin = (x) => { log.push("asin"); return M.asin(x); }; globalThis.Math = fake; return [q, "XYZ", true, () => { globalThis.Math = M; }]; },
 };
 for (const name of Object.keys(cases)) {
   log.length = 0;

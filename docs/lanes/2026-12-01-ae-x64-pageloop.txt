@@ -1,0 +1,9 @@
+host Linux x86_64 ae-linux-x64 cc cc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0 (no Node)
+instancing 200 frames: hash 845ca468, sphere 24.086888 0.670086 0.297984 r 90.586367
+hash line: identical, 3 ways x 5 runs
+way            frame ms  recolouring (each run's median)
+unrouted        222.649      238.683 222.649 224.007 222.271 222.456 223.427
+functions        89.297       98.340 91.332 89.178 90.280 88.015 89.297
+loop              2.405        2.459 2.403 2.405 2.410 2.399 2.472
+
+[exited with code 0]

@@ -72,7 +72,8 @@ A content hash, not a version range.
   module of the package is not seen yet. Closing that (hashing an import as
   the export's own hash, across the package) is the next step for the
   hash; until then a route's spec and its differential test are what hold
-  it to its function. `tools/test_hash.sh` pins what changes a hash and
+  it to its function, and a kernel that transcribes other functions lists
+  them with their hashes (`covers`), which the build checks. `tools/test_hash.sh` pins what changes a hash and
   what does not.
 - **Where.** The manifest also names the package, the module path and the
   function (`Class.method`), so matching is a lookup, and the hash is the
@@ -139,6 +140,69 @@ from 163 ms to 0.46 ms this way.
 
 Routes are compiled with `-ffp-contract=off`: JavaScript rounds every
 multiply and every add, and a fused multiply-add rounds once.
+
+## A loop of library calls: routed whole
+
+Some frames are not one hot function but a loop of many small library
+calls. three's webgl_instancing_dynamic reads each of 10,000 instances
+back, decomposes it, moves it, recomposes and writes it, and recolours it:
+ten calls an instance. Routing each library function took its frame on the
+Mac from 44 ms to 15 ms, and no further: every call still costs the
+interpreter 50 to 150 ns just to hand over. Only the loop itself, in one
+kernel, comes near V8, and it does better: 0.49 ms against Node's 1.11
+(README).
+
+The loop was page code, which sae lowers from TypeScript when the page
+loads, after any build, so no build can mark it. Two ways were weighed:
+
+- **The loop moves into a module of the package**, as a function whose
+  free variables are its parameters, and the package carries its route.
+  thrae.js does this: `sae-port/instancing/instances.js` holds
+  `moveInstances`, the example's loop line for line; the page calls it
+  where the example has the loop; `sae-port/accel` routes it. It sits with
+  the page that uses it, not in thrae.js's `src/`, since it is the
+  example's code, not three's. Taken: the build, the hash and the review
+  are the ones every route has, and without the routes the function is
+  just the loop.
+- **sae marks page code when it loads.** No restructuring, but the hashing
+  and marking would run in the page host, a route's identity would depend
+  on the lowerer's version, and it is code changed at run time, which this
+  design keeps out. Not taken.
+
+The kernel does all of what the loop's calls do, so it needs to know more
+than a single function's route does:
+
+- **The methods are the originals, and what they do is what was
+  transcribed.** `same` for every method the loop calls, and every one
+  those call, down to the module-private scratch objects' (their prototype
+  is the only way to them); and the manifest's `covers` lines, which make
+  the build skip the route when any transcribed function's hash has
+  changed (route-abi.md).
+- **Object3D's quaternion callback** is a closure made per object, so no
+  one reference can be compared with it. `closure` checks it is a function
+  made by Object3D's constructor's own code, from `onQuaternionChange`, and
+  that the variables it captured are this dummy's own rotation and
+  quaternion: another object's callback, or a look-alike, declines.
+- **Math, as the code finds it.** `global Math` (no global `let` shadows
+  it, the global object holds the original), then `same` for each of its
+  functions the kernel does as the C library does. The earlier routes took
+  Math as fixed; they now check it too.
+- **The stores outside the arrays.** The loop leaves the dummy (position,
+  quaternion, rotation, scale, matrix) and the colour as the last instance
+  left them. The kernel returns those values and the shell stores them once,
+  after it; `writable` makes every one an own writable data property, so no
+  setter saw the stores the loop made before, and none could have failed.
+  The module-private scratch (`_v1`, `_m1`, Euler's `_matrix`) is not kept:
+  every use of it writes it before reading it, and no script can reach it.
+- **Aliasing.** `distinct` over the objects whose fields the loop writes
+  and reads back; an index step, `colors[ci]`, for the colour the loop
+  picks; and the dispatcher's own rule that a copied typed array and one the
+  kernel writes share no byte.
+
+Every check is made before the kernel runs; when one fails, the loop as
+written runs. The kernel itself has no reason to decline part way: NaNs,
+infinities, a zero determinant (+0 or -0) and setHex's ToInt32 are done as
+the JavaScript does them.
 
 ## Templates: one kernel, many packages
 

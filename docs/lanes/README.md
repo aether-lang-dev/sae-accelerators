@@ -139,3 +139,17 @@ ae-x64 was shared with another agent's sae run at the time, and cachyos
 ran another agent's ae3d suites throughout (load 1.5 to 4.9 of its four
 cores): their spreads are that, and their numbers are not a baseline. Aether 0.958.0 everywhere. Raw output beside this file as
 `2026-12-01-*.txt`.
+
+## The instancing loop routed whole (2026-12-01)
+
+`harness/instancing-thrae.sh` on each machine (`*-pageloop.txt`): the
+dynamic instancing frame on thrae.js's bundle unrouted, with the library
+routes, with the loop's route, and under Node; the median of 5 processes.
+All on Aether 0.958.0, idle. The hash line is `845ca468` everywhere.
+
+| machine | unrouted | library functions | loop | Node |
+|---|--:|--:|--:|--:|
+| mac | 43.9 | 16.9 | 0.487 | 1.11 |
+| ghostbsd (FreeBSD 15.1, clang 19) | 163 | 62.5 | 3.40 | 5.19 |
+| cachyos | 155 | 58.0 | 2.04 | 3.46 |
+| ae-x64 | 223 | 89.3 | 2.41 | - |

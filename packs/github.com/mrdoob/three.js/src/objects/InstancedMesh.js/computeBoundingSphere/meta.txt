@@ -41,6 +41,10 @@ ref _sphere.center.set
 # refs[23]: the sphere the loop leaves (center x y z, radius), then 1 if
 # the loop stored into its center, 1 if into its radius
 ref new Float64Array( 6 )
+# refs[24] on: Math, and the functions of it the kernel does as the C library does (Vector3.length's Math.sqrt and union's Math.max)
+ref Math
+ref Math.sqrt
+ref Math.max
 kernel sphere
 kspec sphere params refs mesh geometry count lm sph
 kspec sphere same mesh.getMatrixAt refs.0
@@ -84,6 +88,10 @@ kspec sphere num geometry.boundingSphere.center.z
 kspec sphere num geometry.boundingSphere.radius
 kspec sphere ta:f32 mesh.instanceMatrix.array
 kspec sphere ta:f64w refs.23
+# Math, as the code finds it (no global let shadowing it), and its functions the originals
+kspec sphere global Math refs.24
+kspec sphere same refs.24.sqrt refs.25
+kspec sphere same refs.24.max refs.26
 # Admitted on: test.js beside this (harness/difftest.sh), 563 lines
 # identical routed and not, the kernel taken 257 times and 16 refusals
 # falling back; a changed expandByPoint factor, a reassociated w and

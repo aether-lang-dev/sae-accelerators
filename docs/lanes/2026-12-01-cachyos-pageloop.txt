@@ -1,0 +1,9 @@
+host Linux x86_64 cachyos-n100 cc cc (GCC) 16.2.1 20260810
+instancing 200 frames: hash 845ca468, sphere 24.086888 0.670086 0.297984 r 90.586367
+hash line: identical, 4 ways x 5 runs
+way            frame ms  recolouring (each run's median)
+unrouted        154.840      155.710 154.716 154.965 154.840 154.584 156.735
+functions        57.973       58.444 57.417 57.973 58.267 57.886 58.316
+loop              2.041        2.046 2.038 2.041 2.040 2.042 2.041
+node              3.460        3.465 3.460 3.452 3.460 3.461 3.455
+exit 0

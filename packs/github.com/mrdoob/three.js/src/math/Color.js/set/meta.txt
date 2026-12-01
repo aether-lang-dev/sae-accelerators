@@ -18,6 +18,10 @@ ref ColorManagement.convert
 ref ColorManagement.spaces[ SRGBColorSpace ].primaries
 # refs[4]: r, g, b
 ref new Float64Array( 3 )
+# refs[5] on: Math, and the functions of it the kernel does as the C library does (setHex's Math.floor and the sRGB transfers' Math.pow)
+ref Math
+ref Math.floor
+ref Math.pow
 kernel hex
 kspec hex params refs self value cm
 kspec hex same self.setHex refs.0
@@ -36,6 +40,10 @@ kspec hex enum cm.workingColorSpace srgb-linear srgb
 kspec hex enum cm.spaces.srgb.transfer srgb linear
 kspec hex enum cm.spaces.srgb-linear.transfer srgb linear
 kspec hex ta:f64w refs.4
+# Math, as the code finds it (no global let shadowing it), and its functions the originals
+kspec hex global Math refs.5
+kspec hex same refs.5.floor refs.6
+kspec hex same refs.5.pow refs.7
 # Admitted on: test.js beside this, 3,383 lines identical routed and not
 # (every level of every channel, odd hexes, colour management on, off and
 # in sRGB), the kernel taken 3,242 times and 48 refusals falling back;

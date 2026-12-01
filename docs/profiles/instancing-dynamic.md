@@ -22,10 +22,10 @@ JavaScript go on QuickJS, and how much of it can routes take?
    matrices, colours and sphere byte-identical. `computeBoundingSphere` is
    one call a frame and goes from 8.3 ms to 0.04 ms. The rest are per
    instance, and there the interpreter's call costs bound the gain.
-4. **What is left is the page's loop.** About ten calls an instance, each
-   50 to 150 ns on QuickJS even when all it does is hand over to a kernel.
-   Only a route for the loop itself would come near Node (TODO.md, "Page
-   code: when the loop is the cost").
+4. **What was left was the page's loop.** About ten calls an instance,
+   each 50 to 150 ns on QuickJS even when all it does is hand over to a
+   kernel. Routed whole (thrae.js's `moveInstances`, below), the frame is
+   0.49 ms on the Mac, Node's V8 1.11 ms: under half of V8's.
 
 ## How
 
@@ -98,3 +98,34 @@ properties from the object's shape rather than through a descriptor
 - `updateMatrix` is `compose` (routed already) and a flag.
 - `Vector3.length`, `Color.multiply`, `Math.sin`: 40 to 60 ns a call.
   Nothing for a route to take.
+
+## The loop, routed whole (2026-12-01)
+
+The loop is thrae.js's `moveInstances` (its `sae-port/instancing/
+instances.js`: the example's loop as a function, its free variables its
+parameters), which the page calls, and thrae.js routes it from its own
+`sae-port/accel`: one kernel for every instance, the matrices and colours
+written in place, and the dummy and colour the loop leaves stored once by
+the shell (docs/design.md, "A loop of library calls: routed whole").
+`harness/instancing-thrae.sh`: the same frame on thrae.js's own bundle,
+unrouted, with the library routes above (this repository's packs, which
+apply to thrae.js through `fork-of`), and with the loop's route too; the
+hash line identical all four ways, Node's included. ms a frame, the median
+of 5 runs (each run's own median of 180 frames):
+
+| machine | unrouted | library functions routed | loop routed | Node (V8 JIT) |
+|---|--:|--:|--:|--:|
+| Mac (M6) | 43.9 ms | 16.9 ms | 0.49 ms | 1.11 ms |
+| ghostbsd (i3-8109U, FreeBSD) | 163 ms | 62.5 ms | 3.40 ms | 5.19 ms |
+| cachyos (N100) | 155 ms | 58.0 ms | 2.04 ms | 3.46 ms |
+| ae-x64 (VM) | 223 ms | 89.3 ms | 2.41 ms | - |
+
+All idle, 2026-12-01; the hash line `845ca468` on every machine, every way.
+The three lab hosts' "functions" column is from before Math's checks were
+added to the library routes (on the Mac they cost about 1 ms of it: 15.9
+before, 16.9 after). ae-x64 has no Node.
+
+What the frame is now, on the Mac (`PROFILE=1`): 0.49 ms while the sweep
+runs, 0.31 ms while it does not; of it `computeBoundingSphere` is 0.05 ms,
+the rest the loop's one kernel call (its 80-odd checks included) and the
+camera's few calls.

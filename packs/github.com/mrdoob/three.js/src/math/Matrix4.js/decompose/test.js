@@ -68,6 +68,7 @@ const cases = {
   "a string element": (m) => { m.elements[9] = "0.5"; return [new Vector3(), new Quaternion(), new Vector3()]; },
   "elements too short": (m) => { m.elements.length = 15; return [new Vector3(), new Quaternion(), new Vector3()]; },
   "missing scale": () => [new Vector3(), new Quaternion(), undefined],
+  "Math.sqrt patched": () => { const f = Math.sqrt; Math.sqrt = function (x) { log.push("sqrt"); return f(x); }; return [new Vector3(), new Quaternion(), new Vector3(), () => { Math.sqrt = f; }]; },
 };
 for (const name of Object.keys(cases)) {
   log.length = 0;

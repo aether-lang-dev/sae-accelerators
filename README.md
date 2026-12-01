@@ -61,8 +61,33 @@ instance matrices, colours and sphere byte-identical
 | ae-x64 (VM, shared at the time) | 279 ms | 108 ms | - |
 | cachyos (N100, under load) | 240 ms | 76 ms | 4.16 ms |
 
-V8 stays far ahead: what is left is the page's own loop, ten interpreted
-calls an instance (TODO.md, "Page code: when the loop is the cost").
+What was left was the page's own loop, ten interpreted calls an instance.
+So the loop became a function of thrae.js's (`moveInstances`, the example's
+loop line for line, which the page now calls), and thrae.js routes it
+whole: one kernel does all 10,000 instances, and the shell stores what the
+loop leaves in its dummy and colour. It needed five more kinds of check
+(a closure made by a known function's code, writable stores, a global as
+code finds it, a property that is absent, an Array element at an index
+argument), the build checking the hashes of every function the kernel
+transcribes (`covers`), and forks taking their upstream's packs
+(docs/design.md, "A loop of library calls: routed whole"). The frame on
+thrae.js's own bundle (`harness/instancing-thrae.sh`, median of 5 runs,
+the hash line identical all four ways, Node's too):
+
+| machine | unrouted | library functions routed | loop routed | Node (V8 JIT) |
+|---|--:|--:|--:|--:|
+| Mac (M6) | 43.9 ms | 16.9 ms | 0.49 ms | 1.11 ms |
+| ghostbsd (i3-8109U, FreeBSD) | 163 ms | 62.5 ms | 3.40 ms | 5.19 ms |
+| cachyos (N100) | 155 ms | 58.0 ms | 2.04 ms | 3.46 ms |
+| ae-x64 (VM) | 223 ms | 89.3 ms | 2.41 ms | - |
+
+All idle, 2026-12-01; the hash line `845ca468` on every machine, every way.
+The three lab hosts' "functions" column is from before Math's checks were
+added to the library routes (on the Mac they cost about 1 ms of it: 15.9
+before, 16.9 after). ae-x64 has no Node.
+
+Every planted bug (`harness/planted-instancing.sh`: twelve in the kernel,
+one in each of the dispatcher's new checks) fails the route's test.
 
 ## Words
 
@@ -158,6 +183,14 @@ ESBUILD=/path/to/esbuild harness/three-bench.sh
 # (NODE=node: V8's too; PROFILE=1: each piece of the frame alone).
 NODE=node harness/instancing.sh
 
+# thrae.js (the three.js checkout's sae-port), marked with these packs and with
+# its own routes: its routes' tests, the frame four ways, and the planted bugs.
+ESBUILD=/path/to/esbuild harness/thrae.sh
+for t in ../three.js/sae-port/accel/test.js ../three.js/sae-port/accel/instancing-test.js; do
+  BUNDLE=target/thrae-loop.js RUN_JS=target/run_js_loop harness/difftest.sh $t; done
+NODE=node harness/instancing-thrae.sh
+harness/planted-instancing.sh
+
 # The first route on its own: 9,013 cases bit for bit, 13 that must fall back, then timings.
 cp ../three.js/sae-port/bench/dist/three-core.js target/
 AETHER_CFLAGS_EXTRA=-ffp-contract=off ae build --lib target/engine:target/build:runtime harness/bench_mat4.ae -o target/bench_mat4
@@ -215,7 +248,7 @@ machine's architecture. Nothing compiled is ever committed.
 | `runtime/` | `__ae_route` and `__ae_kernel`: the dispatcher (`accel_route.c`) and its Aether module; `io/` the facade every kernel reaches its arrays through; `gate/` its signatures alone, for the capability-empty compile; `engine/` builds the engine with `JS_GetFastArray` and `JS_GetTypedArrayData` |
 | `tools/accel.ae`, `tools/js/accel.js` | `accel hash`, `accel loops`, `accel vet` and `accel build`: content hashes, templates, matching, marking, the kernel checks (scan, seal, capability-empty compile), the route table |
 | `tools/test_kernel_rules.sh` | hostile kernels, each refused by its layer |
-| `harness/` | `difftest.sh` + `difflib.js` (a route's `test.js`, run routed and not, outputs compared), the first route's own test and timings (`mat4.js`, `bench_mat4.ae`), the end-to-end bench (`three-bench.sh`, `run_js.ae`) |
+| `harness/` | `difftest.sh` + `difflib.js` (a route's `test.js`, run routed and not, outputs compared), `planted.sh` (a deliberate bug, which a test must catch), the first route's own test and timings (`mat4.js`, `bench_mat4.ae`), the end-to-end bench (`three-bench.sh`, `run_js.ae`), thrae.js's builds and frame (`thrae.sh`, `instancing-thrae.sh`) |
 | `fixtures/<source>@<tag>/` | upstream sources the tests hash (`github.com/mrdoob/three.js@r187`'s `src/math`, MIT) |
 | `third_party/acorn/` | acorn 8.15.0, the JavaScript parser the hash uses (MIT) |
 | `index/` | target hash → route, append-only (not populated yet) |

@@ -233,46 +233,27 @@ bigger arrays are still `malloc`ed, every call.
 
 ### Page code: when the loop is the cost
 
-three's webgl_instancing_dynamic (harness/instancing.js) goes from about
-44 ms a frame to about 15 ms on the Mac with its library functions routed
-(decompose, getMatrixAt, setMatrixAt, setColorAt, Color.set, Euler's
-setFromQuaternion, computeBoundingSphere). Node takes 1.05 ms. What is
-left is the page's own loop: ten calls an instance, 10,000 instances, and
-each call costs 50 to 150 ns in the interpreter even when all it does is
-hand over to a kernel (docs/profiles/instancing-dynamic.md). Only a route
-for the loop itself closes that: one kernel for 10,000 instances would be
-well under a millisecond.
+Done for three's webgl_instancing_dynamic (2026-12-01): the loop is a
+function of thrae.js's (`sae-port/instancing/instances.js`,
+`moveInstances`), the page calls it, and thrae.js's `sae-port/accel` routes
+it whole. The frame went from 15 ms with the library functions routed to
+0.49 ms on the Mac, Node's V8 1.11 ms (README; docs/design.md, "A loop of
+library calls: routed whole", has the choice and the checks it needed:
+`closure`, `writable`, `global`, `absent`, index steps, `covers`).
 
-The loop is page code: sae-port's `instancing` page, TypeScript that sae
-lowers when the page loads, after any build. So build-time marking cannot
-reach it (see "Are TypeScript sources covered?" above).
+Left open:
 
-- **The page moves its loop into a module of the package.** The loop
-  becomes a function in thrae.js's own source (beside AeRenderer), its
-  free variables (the mesh, the dummy, the seeds and base colours, the
-  palette, the tween's t) passed in, and thrae.js carries its route in
-  `sae-port/accel`, as it does AeRenderer's. For: the machinery exists; the
-  page stays readable; the route is reviewed with the package. Against:
-  every such page is restructured by hand, and the function is the demo's,
-  not three's.
-- **sae marks lowered page code when it loads.** For: no restructuring.
-  Against: sae needs the hashing and marking at load time (acorn's work,
-  in the page host), a route's identity then depends on the lowerer's
-  version, and it is code transformed at run time, which the design keeps
-  out.
-
-Either way the kernel needs what the vocabulary does not have yet:
-
-- **A closure's identity.** Object3D's quaternion callback is a closure
-  made per object (`onQuaternionChange`), so `same` against one reference
-  cannot hold. A check that a closure is an instance of a known function
-  (the same function bytecode) and that it captured this object's own
-  rotation, or the kernel declines for any object whose callback is not
-  provably Object3D's.
-- **Writing many objects' properties.** The loop leaves the dummy's
-  position, quaternion, rotation, scale and matrix, and the colour, as the
-  last instance's: the shell would store those twenty-odd values once,
-  after the kernel, as the Euler and decompose shells do now.
+- **Pages that cannot move their loop into a package.** sae marking page
+  code when it loads stays the other way (TypeScript sources, above), with
+  its costs.
+- **The transcription is long.** The loop's kernel is three's InstancedMesh,
+  Matrix4, Quaternion, Euler, Color and ColorManagement methods, written out
+  again (`covers` keeps them honest). A second such page would share most of
+  it. Kernels cannot import one another yet (the seal allows only `io` and
+  `std.math`); a reviewed library of three's math for kernels would be the
+  next step if more come.
+- **A global `let Math`.** `global` checks it; no test makes one (a page's
+  own script would have to declare it, and every test here is one script).
 
 ## Platforms
 
@@ -334,8 +315,17 @@ With a routes-off switch for conformance runs.
 ### thrae.js's routes
 
 AeRenderer's refactor into routable functions and its `sae-port/accel`
-packs are on thrae.js's `sae-port` (2026-11-30, two commits). What is left
-is sae running them: they need `__ae_route`/`__ae_kernel` in sae (above).
+packs are on thrae.js's `sae-port` (2026-11-30, two commits), and the
+instancing loop's route (2026-12-01). The instancing page's bundle can be
+built marked (its build.sh, THRAE_ROOT), and runs in sae as before: the
+marked functions fall back, since sae has no `__ae_kernel`. What is left
+is sae running them: they need `__ae_route`/`__ae_kernel` in sae (above),
+the engine change in the contrib.quickjs sae compiles, the route table
+linked into sae's binary (a build of sae per app selection, or a table
+that links prebuilt units: "Linking units side by side"), each kernel
+compiled with `-ffp-contract=off` while sae builds with `-Os`, and two
+globals the gate spec must name (sae's `tests/check_gate.sh` fails any
+other).
 
 - For: the horse's frame within 1.15x of V8, every batch byte-identical.
   Against: nothing to decide here until sae has the dispatcher.

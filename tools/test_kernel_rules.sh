@@ -62,9 +62,9 @@ JS
   out=$($t/run_js --stats --keep-going $t/first.js $t/second.js 2>&1)
   if printf '%s' "$out" | grep -q "first.js: InternalError: accelerator template crc32-table-loop $3; disabled" &&
      ! printf '%s' "$out" | grep -q "first: " &&
-     printf '%s' "$out" | grep -q "second: 470b99f4" && printf '%s' "$out" | grep -q "# route 5: 0 taken"; then
+     printf '%s' "$out" | grep -q "second: 470b99f4" && printf '%s' "$out" | grep '^# route' | tail -1 | grep -q ": 0 taken"; then
     echo "ok   $1 (the entry ends, uncatchable; the route is disabled; the next entry runs the JavaScript)"
-  else echo "FAIL $1:"; printf '%s\n' "$out" | grep -v '^# route [0-4]' | head -8; fails=$((fails+1)); fi
+  else echo "FAIL $1:"; printf '%s\n' "$out" | grep -v '^# route' | head -8; fails=$((fails+1)); fi
 }
 run_broken "a read past the bytes" 's/        long b = io.integer(h, 2, i)/        long b = io.integer(h, 2, i + 1000000)/' "reached outside the arrays it was given"
 run_broken "a decline after writing" 's/    io.set_f64(h, 0, 1, end)\n    return 0/X/; s/^    io.set_f64(h, 0, 1, end)$/    io.set_f64(h, 0, 1, end)\n    return 1/' "declined after writing"

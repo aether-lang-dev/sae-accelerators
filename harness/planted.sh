@@ -1,0 +1,50 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# A planted bug must be caught: builds with one deliberate change (a sed
+# edit of a kernel's aot.ae, or of the dispatcher, runtime/accel_route.c or
+# runtime/engine/fast-array.c), runs a route's test with the routes and
+# without, and passes only when the two now differ. The file is restored
+# whatever happens.
+#   harness/planted.sh <file> <sed expression> <test.js>
+# A test under a thrae.js checkout (a path with sae-port/ in it) runs on
+# harness/thrae.sh's build (run it first; edit its copies, under
+# target/src/github.com/aether-lang-dev/thrae.js@work); any other on the
+# three.js packs' (README, "Run it").
+set -u
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+f=$1; expr=$2; t=$3
+case "$t" in
+  *sae-port/*) deps=target/deps-thrae.txt; bundle=target/thrae-loop.js; build=target/build-thrae-loop
+               metas=$(find packs target/src/github.com/aether-lang-dev/thrae.js@work/sae-port/accel -name meta.txt) ;;
+  *)           deps=target/deps.txt; bundle=target/build/github.com/mrdoob/three.js/core.js; build=target/build
+               metas=$(find packs -name meta.txt) ;;
+esac
+P=target/planted
+rm -rf $P && mkdir -p $P
+cp "$f" $P/orig
+restore() { cp $P/orig "$f"; }
+trap restore EXIT INT TERM
+sed "$expr" $P/orig > "$f"
+if cmp -s "$f" $P/orig; then echo "NOT PLANTED: [$expr] changed nothing in $f"; exit 2; fi
+case "$f" in
+  runtime/engine/*)
+    runtime/engine/build-engine.sh > $P/engine.log 2>&1 || { echo "FAIL: engine"; exit 1; }
+    lib="target/engine:$build:runtime:." ;;
+  runtime/*) lib="target/engine:$build:runtime:." ;;
+  *) target/accel build --deps $deps --out $P/build $metas > $P/build.log 2>&1 || { echo "FAIL: build: $(tail -2 $P/build.log)"; exit 1; }
+     lib="target/engine:$P/build:runtime:." ;;
+esac
+if ! AETHER_CFLAGS_EXTRA=-ffp-contract=off ae build --lib "$lib" harness/run_js.ae -o $P/run_js > $P/cc.log 2>&1; then
+  echo "caught at compile time: [$expr] $(grep -m1 -i error $P/cc.log)"; exit 0
+fi
+restore
+case "$f" in runtime/engine/*) runtime/engine/build-engine.sh > /dev/null 2>&1 ;; esac
+cat "$bundle" harness/difflib.js "$t" > $P/test.js
+$P/run_js $P/test.js 2>&1 | grep -v '^#' > $P/on.txt
+$P/run_js --no-routes $P/test.js > $P/off.txt 2>&1
+if cmp -s $P/on.txt $P/off.txt; then
+  echo "NOT CAUGHT: $f [$expr]"; exit 1
+fi
+echo "caught: $(basename "$(dirname "$f")")/$(basename "$f") [$expr]: $(diff $P/off.txt $P/on.txt | grep -c '^>') lines differ"

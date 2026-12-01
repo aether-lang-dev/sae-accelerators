@@ -115,13 +115,26 @@ A kernel's spec (`kspec <name> ...` lines; the first is `params`):
 | `ta:f32 a.array`, `ta:f32w ...`, `ta:u8\|u16\|u32 ...` | an own data property (or the argument itself, without a dot) holding a typed array of one of those types (`w`: its buffer writable), not detached, out of bounds or shared: the next io array (its length and type through `io.len`, `io.type_of`) |
 | `numarr t` | a dense Array of Numbers, or a typed array of numbers (not BigInt, not Float16): its values copied as doubles: the next io array, read-only |
 | `numarr:w m.elements` | a fast Array of Numbers, copied as doubles the kernel may write; when the kernel did the work, every element is stored back (a fast Array's elements are ordinary writable data properties, so the stores run nothing and cannot fail). One Array is never copied twice in a call (the kernel would not see its own writes): a second `numarr` of it declines |
-| `distinct a.x b.y` | two objects that must not be one (a loop that reads one while it writes the other) |
-| `enum a.order XYZ YXZ =undefined` | one of a few fixed values, bare words being strings and `=undefined`, `=true`, `=false` those values: its position in the list as the next number. A string primitive's characters are compared without running anything |
+| `distinct a.x b.y c` | objects none of which is another (a loop that reads one while it writes another), up to eight on a line |
+| `enum a.order XYZ YXZ =undefined` | one of a few fixed values, bare words being strings and `=undefined`, `=null`, `=true`, `=false` those values: its position in the list as the next number. A string primitive's characters are compared without running anything |
+| `writable a.x a.y` | each an own data property, writable, of a non-proxy object: a store to it runs nothing and cannot fail. For a kernel that leaves the shell to store a loop's last values once (a loop's stores before that cannot be seen), up to eight on a line |
+| `global Math refs.30` | the global name as code finds it, `refs[30]`: no global `let`/`const`/`class` of that name shadows it, and the global object's own data property holds that very value |
+| `absent n.isColor` | a get of the name, the way `n.isColor` reads it, finds nothing: no property of any kind on the object or along its prototype chain, every object on it ordinary (no proxy, nothing exotic) |
+| `closure q._onChangeCallback refs.18 onQuaternionChange rotation=d.rotation quaternion=d.quaternion` | a function made by `refs[18]`'s own code: an ordinary bytecode function (not bound, not native, no proxy) whose bytecode is the function named `onQuaternionChange` in `refs[18]`'s constant pool, so it runs exactly that source; and each variable it captured, by name, holds now the very object the path names. Object3D's quaternion callback is a closure made per object: `same` against one reference cannot hold, this does |
 
 A path may go deeper than one name, `mesh.boundingSphere.center.x`, up to
-four names after its base: every step is an own data property of a
-non-proxy object, read the same way. For `same`, the last name is looked
-up as a call finds it and the ones before it are own data properties.
+four steps after its base: every step is an own data property of a
+non-proxy object, read the same way, or `[k]`, an element of a fast Array
+at the index parameter `k` holds (a whole Number in 0..2^31-1, below the
+Array's length): `colors[ci].r`. For `same`, `writable` and `absent` the
+last step is a name; it is looked up as a call finds it (`same`), stored
+(`writable`) or read (`absent`), and the steps before it are own data
+properties or elements.
+
+One rule holds whatever the spec says: a `numarr` copy of a typed array
+and a typed array the kernel may write (`ta:...w`) must not share a byte.
+The copy is taken before the kernel runs, so it would not see the loop's
+own writes to those bytes; the call declines.
 
 Typed-array types: `u8 u8c u16 u32 i32 f32 f64`.
 
@@ -205,9 +218,33 @@ The kernel writes the values the loop leaves there, in the template
 `meta.txt`'s `out` order, and nothing else, and only at its end, so it may decline at
 any point.
 
+## The manifest's `covers` lines
+
+A kernel that does more than its function's own loop transcribes other
+functions of the package: the methods the loop calls, which `same` proves
+at run time are the originals. `same` proves identity, not content: the
+function's hash covers its own module, and an imported name only as its
+name. So the manifest lists each function it transcribes, with its hash:
+
+```
+covers src/math/Matrix4.js Matrix4.decompose 4b4bb7006dc4af02...
+```
+
+and `accel build` hashes each in the package and skips the route, with the
+reason in its report, when one has changed. A class's constructor is
+`Class.constructor` (Object3D's, for the closures it makes).
+
+## Forks
+
+A deps line may name what the package was forked from, after its root:
+`github.com/aether-lang-dev/thrae.js sae-port <root> fork-of
+github.com/mrdoob/three.js@r187`. The upstream's packs then apply to the
+fork too, each where the fork's function still hashes as upstream's did
+(the hash decides, as always), and both mark the one copy of the fork.
+
 ## What the engine must give
 
-Four things contrib.quickjs does not have yet. All are small; all belong
+Five things contrib.quickjs does not have yet. All are small; all belong
 upstream (aether's contrib.quickjs, by PR), and this repository uses
 stand-ins until then.
 
@@ -243,6 +280,17 @@ stand-ins until then.
    a dozen checks (`InstancedMesh.computeBoundingSphere`'s has 38) spends
    most of a small call in them: the instancing frame went from 15.6 to
    14.6 ms on the Mac with these.
+
+5. **Closures, global lexicals and absences, read without running
+   anything.** `JS_IsClosureOf` (a function's bytecode is one its parent's
+   code makes, by name), `JS_GetClosureVar` (a closure's captured variable,
+   by name), `JS_GlobalLexicalHas` (a global `let`/`const` shadows a
+   name), `JS_LookupAbsentFast` (a get finds nothing along a chain of
+   ordinary objects) and `JS_GetOwnWritableDataPropertyFast`, all in
+   runtime/engine/fast-array.c. Each reads quickjs-ng's own structures
+   (a function's bytecode and its variable references, the global lexical
+   object, a shape), so each needs the engine's private headers: upstream,
+   they belong with the others in contrib.quickjs.
 
 ## Numbers
 

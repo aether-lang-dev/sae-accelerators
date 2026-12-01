@@ -20,6 +20,9 @@ ref Vector3.prototype.divideScalar
 ref Vector3.prototype.multiplyScalar
 # refs[9]: where the kernel leaves the last vector (x, y, z, and 1 if any)
 ref new Float64Array( 4 )
+# refs[10] on: Math, and the functions of it the kernel does as the C library does (Vector3.length's Math.sqrt)
+ref Math
+ref Math.sqrt
 kernel normalize
 kspec normalize params refs normals vec
 kspec normalize same normals.getX refs.0
@@ -36,6 +39,9 @@ kspec normalize int normals.itemSize
 kspec normalize int normals.count
 kspec normalize ta:f32w normals.array
 kspec normalize ta:f64w refs.9
+# Math, as the code finds it (no global let shadowing it), and its functions the originals
+kspec normalize global Math refs.10
+kspec normalize same refs.10.sqrt refs.11
 # Admitted on: computeVertexNormals' test.js (it calls this, and tests it
 # alone on zero, NaN, huge and tiny normals); a `length() || 1` that kept
 # NaN was caught. Part of Lucy's 163 -> 0.46 ms.

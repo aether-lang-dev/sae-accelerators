@@ -72,6 +72,7 @@ const cases = {
   "the geometry's sphere a getter": (m) => { m.geometry.computeBoundingSphere(); const s = m.geometry.boundingSphere; Object.defineProperty(m.geometry, "boundingSphere", { get() { log.push("gs"); return s; } }); },
   "plain Array instances": (m) => { m.instanceMatrix.array = Array.from(m.instanceMatrix.array); },
   "Float64Array instances": (m) => { m.instanceMatrix.array = Float64Array.from(m.instanceMatrix.array); },
+  "Math.sqrt patched": () => { const f = Math.sqrt; Math.sqrt = function (x) { log.push("sqrt"); return f(x); }; return () => { Math.sqrt = f; }; },
 };
 for (const name of Object.keys(cases)) {
   log.length = 0;

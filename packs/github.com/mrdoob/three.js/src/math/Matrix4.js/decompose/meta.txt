@@ -19,6 +19,9 @@ ref Vector3.prototype.length
 ref Matrix4.prototype.copy
 # refs[4]: the results (position x y z, scale x y z)
 ref new Float64Array( 6 )
+# refs[5] on: Math, and the functions of it the kernel does as the C library does (Vector3.length's Math.sqrt)
+ref Math
+ref Math.sqrt
 kernel decompose
 kspec decompose params refs self position v1 m1
 kspec decompose same self.determinantAffine refs.0
@@ -33,6 +36,9 @@ kspec decompose num position.z
 kspec decompose numarr self.elements
 kspec decompose numarr:w m1.elements
 kspec decompose ta:f64w refs.4
+# Math, as the code finds it (no global let shadowing it), and its functions the originals
+kspec decompose global Math refs.5
+kspec decompose same refs.5.sqrt refs.6
 # Admitted on: test.js beside this, 2,817 lines identical routed and not,
 # the kernel taken 2,596 times and 195 falling back (zero determinants and
 # the refusals); a determinant's sign test moved and -0 taken for nonzero

@@ -85,5 +85,11 @@ for (const name of Object.keys(refuse)) {
   run("Vector3.normalize replaced", geometry(20, 10, 0, Uint16Array));
   print("Vector3.normalize replaced log " + log.length);
   Vector3.prototype.normalize = normalize;
+  const sqrt = Math.sqrt;
+  Math.sqrt = function (x) { log.push("s"); return sqrt(x); };
+  log.length = 0;
+  run("Math.sqrt replaced", geometry(20, 10, 0, Uint16Array));
+  print("Math.sqrt replaced log " + log.length);
+  Math.sqrt = sqrt;
   run("after putting them back", geometry(20, 10, 0, Uint16Array));
 }

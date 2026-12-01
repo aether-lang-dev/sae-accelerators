@@ -44,6 +44,7 @@ const cases = {
   "enabled = 0": () => { ColorManagement.enabled = 0; return () => { ColorManagement.enabled = true; }; },
   "frozen colour": (c) => { Object.freeze(c); },
   "a string g": (c) => { c.g = "x"; },
+  "Math.pow patched": () => { const f = Math.pow; Math.pow = function (a, b) { log.push("pow"); return f(a, b); }; return () => { Math.pow = f; }; },
 };
 for (const name of Object.keys(cases)) {
   for (const h of [0x123456, 0x0a0b0c, 0xffffff]) {

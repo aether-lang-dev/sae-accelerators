@@ -20,6 +20,10 @@
 //       beside it under generated names (<dir>/accel_routes/), since a
 //       source path (github.com/..., Matrix4.js) is no Aether import path;
 //       <dir>/report.txt says what was applied and what was skipped, and why.
+//       A fork names what it was forked from after its root, `id version
+//       root fork-of <source>@<version>`: the upstream's packs then apply
+//       to the fork's root too, wherever its functions still hash as
+//       upstream's did, and both mark the one copy, <dir>/<id>/.
 import contrib.quickjs
 import std.fs
 import std.os
@@ -346,6 +350,42 @@ manifest_all_(text: string, key: string) -> string {
     return out
 }
 
+// Each `covers <module> <function> <hash>` line of a manifest, checked
+// against the package at root: "" when every one still hashes as it did,
+// else why not.
+covers_(q: ptr, mtext: string, root: string) -> string {
+    all = manifest_all_(mtext, "covers")
+    lines = string.string_split(all, "\n")
+    n = string.string_array_size(lines)
+    bad = ""
+    i = 0
+    while i < n && bad == "" {
+        l = string.string_array_get(lines, i)
+        i = i + 1
+        if l == "" { continue }
+        parts = string.string_split(l, " ")
+        if string.string_array_size(parts) != 3 {
+            bad = "covers: `${l}` is not <module> <function> <hash>"
+        } else {
+            cm = string.string_array_get(parts, 0)
+            cf = string.string_array_get(parts, 1)
+            ch = string.string_array_get(parts, 2)
+            csrc, cerr = fs.read("${root}/${cm}")
+            if cerr != "" {
+                bad = "covers ${cm}: ${cerr}"
+            } else {
+                cfns = call_(q, "list", "[${json_str_(q, csrc)}]")
+                cgot = pick_(q, cfns, "(x.find((f) => f.name === ${json_str_(q, cf)}) || {}).hash || ''")
+                if cgot == "" { bad = "covers ${cm} ${cf}: no such function" }
+                else if cgot != ch { bad = "covers ${cm} ${cf}: hashes ${string.string_substring(cgot, 0, 12)} here, the route was made for ${string.string_substring(ch, 0, 12)}" }
+            }
+        }
+        string.string_array_free(parts)
+    }
+    string.string_array_free(lines)
+    return bad
+}
+
 // A kernel's spec: `kernel`, then its `kspec <name> ...` lines.
 kspec_(text: string, name: string) -> string {
     all = manifest_all_(text, "kspec")
@@ -380,31 +420,43 @@ spec_(text: string) -> string {
     return out
 }
 
-// The deps file's root for a package at a version, or "" when the app does
-// not have it; `*` in versions takes any. A deps line names the package by
-// its source or by its npm name.
-dep_root_(deps: string, source: string, npm: string, versions: string) -> string {
+// The deps file's root for a package at a version, and the directory its
+// marked copy goes in (under --out), as "<dir>\t<root>"; "" when the app
+// does not have it. `*` in versions takes any. A deps line names the
+// package by its source or by its npm name (its copy then goes under the
+// source), or is a fork of it (`fork-of <source>@<version>` after the
+// root: the copy goes under the fork's own id).
+dep_match_(deps: string, source: string, npm: string, versions: string) -> string {
     lines = string.string_split(deps, "\n")
     n = string.string_array_size(lines)
-    root = ""
+    found = ""
+    vs = " ${versions} "
     i = 0
     while i < n {
         l = string.string_trim(string.string_array_get(lines, i))
         parts = string.string_split(l, " ")
+        np = string.string_array_size(parts)
         id = ""
-        if string.string_array_size(parts) >= 3 { id = string.string_array_get(parts, 0) }
+        if np >= 3 { id = string.string_array_get(parts, 0) }
         if id != "" && (id == source || (npm != "" && id == npm)) {
             v = string.string_array_get(parts, 1)
-            vs = " ${versions} "
             if versions == "*" || string.contains(vs, " ${v} ") == 1 {
-                root = string.string_array_get(parts, 2)
+                found = "${source}\t${string.string_array_get(parts, 2)}"
+            }
+        } else if id != "" && np >= 5 && string.string_array_get(parts, 3) == "fork-of" {
+            up = string.string_array_get(parts, 4)
+            if string.starts_with(up, "${source}@") == 1 {
+                uv = string.string_substring(up, string.length(source) + 1, string.length(up))
+                if versions == "*" || string.contains(vs, " ${uv} ") == 1 {
+                    found = "${id}\t${string.string_array_get(parts, 2)}"
+                }
             }
         }
         string.string_array_free(parts)
         i = i + 1
     }
     string.string_array_free(lines)
-    return root
+    return found
 }
 
 run_build(argc: int) {
@@ -473,9 +525,14 @@ run_build(argc: int) {
             shell_text = st
         }
         id = sha_("${ABI}\n${mtext}\n${rtext}\n${shell_text}")
-        root = dep_root_(deps, pkg, npm, versions)
+        matched = dep_match_(deps, pkg, npm, versions)
         label = "${pkg} ${modpath} ${fname} (route ${string.string_substring(id, 0, 12)})"
-        if root == "" { report = "${report}skipped  ${label}: the app has no ${pkg} (npm ${npm}) at ${versions}\n"; continue }
+        if matched == "" { report = "${report}skipped  ${label}: the app has no ${pkg} (npm ${npm}) at ${versions}\n"; continue }
+        mparts = string.string_split(matched, "\t")
+        pdir = string.string_array_get(mparts, 0)
+        root = string.string_array_get(mparts, 1)
+        string.string_array_free(mparts)
+        if pdir != pkg { label = "${label} in ${pdir}" }
         src, serr = fs.read("${root}/${modpath}")
         if serr != "" { report = "${report}skipped  ${label}: ${root}/${modpath}: ${serr}\n"; continue }
         fns = call_(q, "list", "[${json_str_(q, src)}]")
@@ -487,6 +544,13 @@ run_build(argc: int) {
             continue
         }
         if why != "" { report = "${report}skipped  ${label}: ${why}\n"; continue }
+        // `covers <module> <function> <hash>`: a function of the same
+        // package whose code the kernel transcribes (a method the loop
+        // calls, checked at run time to be the original by `same`). Its
+        // hash must still be the one the route was made for, or the route
+        // is skipped: the content the identity check cannot see.
+        cov_bad = covers_(q, mtext, root)
+        if cov_bad != "" { report = "${report}skipped  ${label}: ${cov_bad}\n"; continue }
         // orig.js, where the pack keeps one, must still be exactly the
         // function the package has.
         if fs.exists("${dir}/orig.js") == 1 {
@@ -494,7 +558,7 @@ run_build(argc: int) {
             same = pick_(q, "null", "accelTool.sameAsOrig(${json_str_(q, src)}, ${json_str_(q, otext)}, ${json_str_(q, fname)})")
             if same != "true" { die("${dir}/orig.js is not ${fname} as ${pkg}'s ${modpath} has it") }
         }
-        key = json_str_(q, "${pkg}\t${root}\t${modpath}")
+        key = json_str_(q, "${pdir}\t${root}\t${modpath}")
         if shell_file == "" {
             idx = nsel
             nsel = nsel + 1
