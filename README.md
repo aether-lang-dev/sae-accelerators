@@ -89,6 +89,37 @@ before, 16.9 after). ae-x64 has no Node.
 Every planted bug (`harness/planted-instancing.sh`: twelve in the kernel,
 one in each of the dispatcher's new checks) fails the route's test.
 
+three's webgl_buffergeometry_drawrange is the next frame (thrae.js's
+`sae-port/drawrange/`): 500 particles (1,000 at most), every pair's
+distance each frame, the lines' positions and colours written and counted;
+an O(n²) loop, no library calls in it but `Math.sqrt`. Its loop is thrae.js's
+`connectParticles`, routed whole; its particles' velocities and counts are
+an Array of small objects, so it needed one more kind, **`objarr:w`**: each
+element's named fields gathered as doubles (own writable data properties
+holding Numbers, no slot twice, none read elsewhere by name), stored back
+where the kernel changed them (docs/route-abi.md). The frame
+(`harness/drawrange-thrae.sh`: the loop, then AeRenderer.render with a
+stand-in gfx, 200 frames, the median of 5 runs, ms; the hash line identical
+all three ways and on sae's saejs):
+
+| ms a frame (loop / loop + render) | unrouted | the loop routed | Node (V8 JIT) |
+|---|--:|--:|--:|
+| Mac (M6), 500 particles | 12.1 / 12.3 | 0.25 / 0.40 | 0.19 / 0.36 |
+| Mac (M6), 1,000 particles | 48.1 / 48.3 | 0.72 / 0.88 | 0.78 / 0.95 |
+| cachyos (N100), 500 particles | 26.0 / 27.4 | 0.82 / 1.98 | 0.61 / 1.82 |
+| cachyos (N100), 1,000 particles | 106.7 / 108.2 | 2.39 / 3.74 | 2.40 / 3.69 |
+
+All idle, 2026-12-02 (cachyos's load average 0.07 when it began); the hash
+lines `9a433f95` (500) and `d8aa7d35` (1,000) on both machines, every way,
+and on sae's saejs. At 500 particles the routed loop is 48 (Mac) and 32
+(cachyos) times quicker than QuickJS's, and within a third of V8's; at
+1,000 it is level with V8. The render (the batch written: the drawn parts
+copied into it) is what is left of the frame, and on the N100 it is now
+more than the loop.
+
+Every planted bug (`harness/planted-drawrange.sh`: eight in the kernel,
+four in objarr:w's checks and its store back) fails the route's test.
+
 ## Words
 
 - **route**: an Aether function standing in for one JavaScript function.
@@ -190,6 +221,9 @@ for t in ../three.js/sae-port/accel/test.js ../three.js/sae-port/accel/instancin
   BUNDLE=target/thrae-loop.js RUN_JS=target/run_js_loop harness/difftest.sh $t; done
 NODE=node harness/instancing-thrae.sh
 harness/planted-instancing.sh
+BUNDLE=target/thrae-dr-loop.js RUN_JS=target/run_js_loop harness/difftest.sh ../three.js/sae-port/accel/drawrange-test.js
+NODE=node harness/drawrange-thrae.sh
+harness/planted-drawrange.sh
 
 # The first route on its own: 9,013 cases bit for bit, 13 that must fall back, then timings.
 cp ../three.js/sae-port/bench/dist/three-core.js target/

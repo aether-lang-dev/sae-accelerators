@@ -10,13 +10,14 @@
 # A test under a thrae.js checkout (a path with sae-port/ in it) runs on
 # harness/thrae.sh's build (run it first; edit its copies, under
 # target/src/github.com/aether-lang-dev/thrae.js@work); any other on the
-# three.js packs' (README, "Run it").
+# three.js packs' (README, "Run it"). BUNDLE: another of harness/thrae.sh's
+# bundles (target/thrae-dr-loop.js, the drawrange page's).
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 f=$1; expr=$2; t=$3
 case "$t" in
-  *sae-port/*) deps=target/deps-thrae.txt; bundle=target/thrae-loop.js; build=target/build-thrae-loop
+  *sae-port/*) deps=target/deps-thrae.txt; bundle=${BUNDLE:-target/thrae-loop.js}; build=target/build-thrae-loop
                metas=$(find packs target/src/github.com/aether-lang-dev/thrae.js@work/sae-port/accel -name meta.txt) ;;
   *)           deps=target/deps.txt; bundle=target/build/github.com/mrdoob/three.js/core.js; build=target/build
                metas=$(find packs -name meta.txt) ;;

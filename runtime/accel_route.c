@@ -60,7 +60,7 @@ extern size_t aether_string_length(const void *s);
 enum { OP_IN = 1, OP_OUT = 2,
        /* a kernel's lines (a spec whose first line is `kernel`) */
        OP_SAME = 3, OP_FALSE = 4, OP_INT = 5, OP_NUM = 6, OP_TA = 7, OP_NUMARR = 8, OP_DISTINCT = 9, OP_ENUM = 10,
-       OP_WRITABLE = 11, OP_GLOBAL = 12, OP_CLOSURE = 13, OP_ABSENT = 14 };
+       OP_WRITABLE = 11, OP_GLOBAL = 12, OP_CLOSURE = 13, OP_ABSENT = 14, OP_OBJARR = 15 };
 #define MAX_ENUM 8
 enum { EN_STR = 0, EN_UNDEFINED = 1, EN_TRUE = 2, EN_FALSE = 3, EN_NULL = 4 };
 enum { K_F64S = 1, K_NUM = 2 };
@@ -94,7 +94,7 @@ typedef struct {
     int refs_base;     /* OP_SAME, OP_GLOBAL, OP_CLOSURE: the refs parameter */
     uint32_t ref;      /* ... and the index in refs */
     int pslot;         /* OP_TA: its pointer's slot */
-    int writeback;     /* OP_NUMARR: numarr:w, stored back after the kernel */
+    int writeback;     /* OP_NUMARR: numarr:w, stored back after the kernel; OP_OBJARR: always */
     JSAtom name;       /* OP_GLOBAL: the global's name; OP_CLOSURE: the function's */
     JSAtom vars[MAX_PATHS];  /* OP_CLOSURE: the captured variables, p[1..] their values */
     int nenum;         /* OP_ENUM: the values it may be, each as a number */
@@ -201,6 +201,8 @@ static int walk_(JSContext *ctx, JSValueConst base, const AccelPath *pa, int n, 
     *out = v;
     return 1;
 }
+
+static int ends_in_name_(const AccelPath *pa);
 
 static JSValueConst base_of_(const AccelPath *pa, JSValueConst this_val, int argc, JSValueConst *args) {
     if (pa->base < 0) return this_val;
@@ -382,6 +384,18 @@ static double *copy_buf_(double *pool, int *pooled, uint32_t count, double **cop
     return d;
 }
 
+/* An objarr's slot: the object holding a field, owned, and the field's
+ * name, and the Number it held. */
+typedef struct { JSValue holder; JSAtom atom; double was; } ObjSlot;
+typedef struct { uintptr_t obj; JSAtom atom; } SlotKey;
+typedef struct { const AccelOp *o; double *d; ObjSlot *sl; size_t filled; SlotKey *keys; size_t nkeys; } ObjArr;
+
+static int slot_cmp_(const void *a, const void *b) {
+    const SlotKey *x = (const SlotKey *)a, *y = (const SlotKey *)b;
+    if (x->obj != y->obj) return x->obj < y->obj ? -1 : 1;
+    return x->atom < y->atom ? -1 : x->atom > y->atom ? 1 : 0;
+}
+
 /* __ae_kernel(index, ...args): true when kernel `index` did the work,
  * false when an assumption did not hold or it declined (the shell then
  * runs the original JavaScript). Nothing before that can be observed. */
@@ -418,6 +432,10 @@ static JSValue kernel_(JSContext *ctx, JSValueConst this_unused, int argc, JSVal
      * share one */
     uintptr_t cp_lo[ACCEL_IO_ARRAYS], cp_hi[ACCEL_IO_ARRAYS], wr_lo[ACCEL_IO_ARRAYS], wr_hi[ACCEL_IO_ARRAYS];
     int ncp = 0, nwr = 0;
+    /* objarr:w: each one's gathered fields, their slots, and the slots
+     * sorted (no slot gathered twice; nothing else read from one) */
+    ObjArr ob[ACCEL_IO_ARRAYS];
+    int nob = 0;
     static const int tsize[12] = { 1, 1, 1, 2, 2, 4, 4, 8, 8, 2, 4, 8 };
     int ok = 1;
     for (int k = 0; k < rt->nops && ok == 1; k++) {
@@ -613,6 +631,71 @@ static JSValue kernel_(JSContext *ctx, JSValueConst this_unused, int argc, JSVal
                 io.p[io.narrays] = d; io.type[io.narrays] = (int16_t)ACCEL_F64;
                 accel_io_limits(&io, io.narrays, count, 8, o->writeback); io.narrays++;
             }
+        } else if (o->op == OP_OBJARR) {
+            /* A fast Array of objects: each element's fields (paths of own
+             * data properties of non-proxy objects, the last writable and
+             * holding a Number) gathered as doubles, element after element,
+             * the kernel may write them; when it did the work, each one it
+             * changed is stored back (an own writable data property of an
+             * ordinary object: the store runs nothing). No field slot is
+             * gathered twice, or the kernel would not see the loop's own
+             * writes to it. */
+            JSValue *fv; uint32_t count;
+            int nf = o->np - 1;
+            if (JS_IsObject(v)) {
+                for (int i = 0; i < nseen; i++) if (seen[i] == JS_VALUE_GET_PTR(v)) ok = 0;
+                if (nseen < ACCEL_IO_ARRAYS) seen[nseen++] = JS_VALUE_GET_PTR(v);
+            }
+            if (ok != 1 || !JS_GetFastArray(ctx, v, &fv, &count) || nob == ACCEL_IO_ARRAYS || io.narrays == ACCEL_IO_ARRAYS) ok = 0;
+            else {
+                size_t slots = (size_t)count * (size_t)nf;
+                ObjArr *oa = &ob[nob++];
+                memset(oa, 0, sizeof *oa);
+                oa->o = o;
+                oa->d = (double *)malloc(sizeof(double) * (slots ? slots : 1));
+                oa->sl = (ObjSlot *)malloc(sizeof(ObjSlot) * (slots ? slots : 1));
+                oa->keys = (SlotKey *)malloc(sizeof(SlotKey) * (slots ? slots : 1));
+                if (!oa->d || !oa->sl || !oa->keys) ok = 0;
+                for (uint32_t i = 0; i < count && ok == 1; i++) {
+                    JSValueConst e = fv[i];
+                    if (!JS_IsObject(e)) { ok = 0; break; }
+                    for (int f = 0; f < nf && ok == 1; f++) {
+                        const AccelPath *fp = &o->p[1 + f];
+                        JSValue holder, val;
+                        int wr = 0;
+                        int rr = walk_(ctx, e, fp, fp->npath - 1, args, nargs, &holder);
+                        if (rr <= 0) { ok = rr; break; }
+                        rr = own_data_(ctx, holder, fp->path[fp->npath - 1], &val, &wr);
+                        if (rr <= 0) { JS_FreeValue(ctx, holder); ok = rr; break; }
+                        int tag = JS_VALUE_GET_TAG(val);
+                        double x = 0;
+                        int num = 1;
+                        if (tag == JS_TAG_INT) x = (double)JS_VALUE_GET_INT(val);
+                        else if (JS_TAG_IS_FLOAT64(tag)) x = JS_VALUE_GET_FLOAT64(val);
+                        else num = 0;
+                        JS_FreeValue(ctx, val);
+                        if (!num || !wr) { JS_FreeValue(ctx, holder); ok = 0; break; }
+                        size_t at = (size_t)i * (size_t)nf + (size_t)f;
+                        oa->d[at] = x;
+                        oa->sl[at].holder = holder;
+                        oa->sl[at].atom = fp->path[fp->npath - 1];
+                        oa->sl[at].was = x;
+                        oa->keys[at].obj = (uintptr_t)JS_VALUE_GET_PTR(holder);
+                        oa->keys[at].atom = fp->path[fp->npath - 1];
+                        oa->filled = at + 1;
+                    }
+                }
+                if (ok == 1) {
+                    oa->nkeys = slots;
+                    qsort(oa->keys, slots, sizeof(SlotKey), slot_cmp_);
+                    for (size_t i = 1; i < slots && ok == 1; i++)
+                        if (slot_cmp_(&oa->keys[i - 1], &oa->keys[i]) == 0) ok = 0;
+                }
+                if (ok == 1) {
+                    io.p[io.narrays] = oa->d; io.type[io.narrays] = (int16_t)ACCEL_F64;
+                    accel_io_limits(&io, io.narrays, (int64_t)slots, 8, 1); io.narrays++;
+                }
+            }
         } else if (o->op == OP_TA) {
             void *p; uint32_t count; int type, writable;
             if (!JS_GetTypedArrayData(ctx, v, &p, &count, &type, &writable) || !(o->types & TA_BIT(type)) ||
@@ -631,6 +714,30 @@ static JSValue kernel_(JSContext *ctx, JSValueConst this_unused, int argc, JSVal
     for (int i = 0; i < ncp && ok == 1; i++)
         for (int j = 0; j < nwr; j++)
             if (cp_lo[i] < wr_hi[j] && wr_lo[j] < cp_hi[i]) ok = 0;
+    /* Nothing the spec reads or stores by name elsewhere (a number, an
+     * enum, a writable store) is a slot an objarr gathered: the kernel
+     * would not see it change, nor the slot the store. Two different
+     * arrays' slots are not one another either. */
+    for (int a = 0; a < nob && ok == 1; a++) {
+        for (int k = 0; k < rt->nops && ok == 1; k++) {
+            const AccelOp *o = &rt->ops[k];
+            if (o->op != OP_INT && o->op != OP_NUM && o->op != OP_ENUM && o->op != OP_FALSE && o->op != OP_WRITABLE) continue;
+            for (int i = 0; i < o->np && ok == 1; i++) {
+                const AccelPath *pa = &o->p[i];
+                if (!ends_in_name_(pa) || pa->base >= nargs) continue;
+                JSValue holder;
+                int r = walk_(ctx, base_of_(pa, this_unused, nargs, args), pa, pa->npath - 1, args, nargs, &holder);
+                if (r < 0) { ok = -1; break; }
+                if (r == 0) continue;
+                SlotKey want = { (uintptr_t)(JS_IsObject(holder) ? JS_VALUE_GET_PTR(holder) : NULL), pa->path[pa->npath - 1] };
+                if (want.obj && bsearch(&want, ob[a].keys, ob[a].nkeys, sizeof(SlotKey), slot_cmp_)) ok = 0;
+                JS_FreeValue(ctx, holder);
+            }
+        }
+        for (int b = a + 1; b < nob && ok == 1; b++)
+            for (size_t i = 0; i < ob[b].nkeys && ok == 1; i++)
+                if (bsearch(&ob[b].keys[i], ob[a].keys, ob[a].nkeys, sizeof(SlotKey), slot_cmp_)) ok = 0;
+    }
     int rc = 1;
     if (ok == 1) rc = a->call(idx, (double *)&io, NULL);
     if (ok == 1 && rc == 0 && !io.fault) {
@@ -643,6 +750,18 @@ static JSValue kernel_(JSContext *ctx, JSValueConst this_unused, int argc, JSVal
                 JS_FreeValue(ctx, wb_vals[w][i]);
                 wb_vals[w][i] = JS_NewFloat64(ctx, wb_src[w][i]);
             }
+        /* objarr:w. Each slot was an own writable data property of a
+         * non-proxy object holding a Number, and nothing has run since:
+         * a store to it is the ordinary one and runs nothing. Only the
+         * ones whose bits changed are stored. */
+        for (int a = 0; a < nob; a++)
+            for (size_t i = 0; i < ob[a].filled; i++)
+                if (memcmp(&ob[a].d[i], &ob[a].sl[i].was, sizeof(double)) != 0)
+                    JS_SetProperty(ctx, ob[a].sl[i].holder, ob[a].sl[i].atom, JS_NewFloat64(ctx, ob[a].d[i]));
+    }
+    for (int a = 0; a < nob; a++) {
+        for (size_t i = 0; i < ob[a].filled; i++) JS_FreeValue(ctx, ob[a].sl[i].holder);
+        free(ob[a].d); free(ob[a].sl); free(ob[a].keys);
     }
     for (int w = 0; w < nwb; w++) JS_FreeValue(ctx, wb_arr[w]);
     for (int i = 0; i < ncopies; i++) free(copies[i]);
@@ -712,6 +831,30 @@ static const char *path_(JSContext *ctx, const char *text, char params[][64], in
     return "";
 }
 
+/* An objarr's field: a path from each element, names only (velocity.x),
+ * up to MAX_PATH of them; its base is the element. */
+static const char *field_(JSContext *ctx, const char *text, AccelPath *pa) {
+    char buf[128];
+    if (strlen(text) >= sizeof buf) return "an objarr field is too long";
+    strcpy(buf, text);
+    memset(pa, 0, sizeof *pa);
+    for (int i = 0; i < MAX_PATH; i++) pa->idx[i] = -1;
+    pa->base = -3;
+    char *s = buf;
+    for (;;) {
+        size_t n = strcspn(s, ".");
+        if (n == 0) return "an empty name in an objarr field";
+        if (pa->npath == MAX_PATH) return "an objarr field is at most four names";
+        char c = s[n];
+        s[n] = 0;
+        if (strchr(s, '[') || strchr(s, ']')) return "an objarr field's steps are names";
+        pa->path[pa->npath++] = JS_NewAtom(ctx, s);
+        if (c == 0) break;
+        s += n + 1;
+    }
+    return "";
+}
+
 /* The last step of pa must be a name: the property looked up or stored. */
 static int ends_in_name_(const AccelPath *pa) { return pa->npath > 0 && pa->idx[pa->npath - 1] < 0; }
 
@@ -759,6 +902,7 @@ static const char *parse_spec_(JSContext *ctx, AccelRoute *r, const char *s, siz
             r->kernel = 1;
         } else if (r->kernel && (strcmp(w, "same") == 0 || strcmp(w, "false") == 0 || strcmp(w, "int") == 0 ||
                                  strcmp(w, "num") == 0 || strcmp(w, "numarr") == 0 || strcmp(w, "numarr:w") == 0 ||
+                                 strcmp(w, "objarr:w") == 0 ||
                                  strcmp(w, "distinct") == 0 || strcmp(w, "enum") == 0 || strncmp(w, "ta:", 3) == 0 ||
                                  strcmp(w, "writable") == 0 || strcmp(w, "global") == 0 ||
                                  strcmp(w, "closure") == 0 || strcmp(w, "absent") == 0)) {
@@ -852,6 +996,23 @@ static const char *parse_spec_(JSContext *ctx, AccelRoute *r, const char *s, siz
                 if (!ends_in_name_(&o->p[0])) return "absent <param>.<name>";
             } else if (strcmp(w, "false") == 0) {
                 o->op = OP_FALSE;
+            } else if (strcmp(w, "objarr:w") == 0) {
+                /* objarr:w <array> <field>...: a fast Array of objects, each
+                 * field (a path of names from an element, its last an own
+                 * writable data property holding a Number) gathered */
+                o->op = OP_OBJARR;
+                o->writeback = 1;
+                while (p < end && *p != '\n' && *p != ';') {
+                    char x[128];
+                    if (word_(&p, end, x, sizeof x) == 0) break;
+                    if (o->np == MAX_PATHS) return "objarr: at most seven fields";
+                    if (*(why = field_(ctx, x, &o->p[o->np]))) return why;
+                    o->np++;
+                }
+                if (o->np < 2) return "objarr:w <array> <field>...";
+                o->pslot = r->nptrs++;
+                o->at = r->nin;
+                r->nin += 2;   /* as a numarr's */
             } else if (strncmp(w, "numarr", 6) == 0) {
                 o->op = OP_NUMARR;
                 o->writeback = w[6] == ':';
