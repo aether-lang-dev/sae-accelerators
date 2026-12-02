@@ -111,6 +111,18 @@ class; not async, not a generator, plain parameters, no `arguments`,
 `super` or `new.target`. Constructors, getters and setters are out for
 now. A marked function's `toString()` shows the stub.
 
+A function a top-level class's constructor makes, as a statement of the
+constructor's own body, `this.<name> = function (...) {...}` (three.js's
+MarchingCubes makes every method so: closures over the constructor's
+scope, its tables and its scratch arrays), can be marked too, named
+`<Class>.this.<name>`. What it means depends on the constructor around it
+(the closures it calls, the variables it shares), so its hash is its own
+and the constructor's: any change to the constructor skips the route. It
+is marked only as a shell route: its body is replaced in place, where the
+closure's variables are still in scope, so a shell may name them, pass
+them to a kernel and set them from what a kernel leaves (a plain route's
+fallback, hoisted to the module's end, would lose them).
+
 ## The engine's half: assumptions and fallback
 
 A route's spec states what it reads and writes in a small vocabulary that

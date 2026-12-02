@@ -11,7 +11,8 @@
 # harness/thrae.sh's build (run it first; edit its copies, under
 # target/src/github.com/aether-lang-dev/thrae.js@work); any other on the
 # three.js packs' (README, "Run it"). BUNDLE: another of harness/thrae.sh's
-# bundles (target/thrae-dr-loop.js, the drawrange page's).
+# bundles (target/thrae-dr-loop.js, the drawrange page's). PAGE (with
+# ESBUILD): a planted .js file (a shell) is bundled again, that page's.
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -42,6 +43,17 @@ if ! AETHER_CFLAGS_EXTRA=-ffp-contract=off ae build --lib "$lib" harness/run_js.
 fi
 restore
 case "$f" in runtime/engine/*) runtime/engine/build-engine.sh > /dev/null 2>&1 ;; esac
+# A planted shell (JavaScript the build marks into the package) is in the
+# bundle, not the route table: the page's bundle made again from this
+# build (PAGE: its sae-port directory; ESBUILD).
+case "$f" in
+  *.js) if [ -n "${PAGE:-}" ]; then
+          T=$P/build/github.com/aether-lang-dev/thrae.js
+          "${ESBUILD:-esbuild}" "$T/sae-port/$PAGE/three-sae.js" --bundle --format=iife --global-name=THREE --target=es2020 \
+              --log-level=warning --alias:three="$(cd "$T" && pwd)/src/Three.Core.js" --outfile=$P/bundle.js || { echo "FAIL: bundle"; exit 1; }
+          bundle=$P/bundle.js
+        fi ;;
+esac
 cat "$bundle" harness/difflib.js "$t" > $P/test.js
 $P/run_js $P/test.js 2>&1 | grep -v '^#' > $P/on.txt
 $P/run_js --no-routes $P/test.js > $P/off.txt 2>&1

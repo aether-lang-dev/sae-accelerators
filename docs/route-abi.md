@@ -219,6 +219,22 @@ The kernel writes the values the loop leaves there, in the template
 `meta.txt`'s `out` order, and nothing else, and only at its end, so it may decline at
 any point.
 
+## Functions a constructor makes
+
+A pack's `function` may name `<Class>.this.<name>`: the function a
+top-level class's constructor makes as a statement of its own body,
+`this.<name> = function (...) {...}` (docs/design.md, "What can be
+marked"). Its hash is the SHA-256 of `closure`, its own hash (as any
+function's) and the hash of the constructor it is made in, so a change
+anywhere in the constructor skips it; no `covers` line is needed for the
+closures it calls there. It can only be a shell route (`accel build`
+refuses a plain one: "marked only as a shell route"). Its shell replaces
+its body where it stands, so the shell can pass the closure's own
+variables to `__ae_kernel` (`if (this === scope && __ae_kernel(K, refs,
+scope, vlist, ...)) { vertexCount = refs[0][0]; } else { <the loop> }`)
+and set them from the result. `orig.js` keeps it inside a bare
+constructor of a bare class (`accel orig` writes that).
+
 ## The manifest's `covers` lines
 
 A kernel that does more than its function's own loop transcribes other

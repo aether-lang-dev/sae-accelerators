@@ -154,7 +154,26 @@ var accelTool = (function () {
           if (m.type !== "MethodDefinition" || m.computed || m.key.type !== "Identifier") continue;
           const name = s.id.name + (m.static ? ".static." : ".") + m.key.name;
           let why = m.kind === "method" ? unroutable(m.value) : m.kind;
-          out.push({ name, node: m, fn: m.value, hash: h.nodeHash(m.value), why });
+          const ctorHash = h.nodeHash(m.value);
+          out.push({ name, node: m, fn: m.value, hash: ctorHash, why });
+          if (m.kind !== "constructor") continue;
+          // Functions a constructor makes, each as a statement of its own
+          // body: `this.<name> = function (...) {...}` (three.js's
+          // MarchingCubes makes its methods so, closures over its scope).
+          // Named <Class>.this.<name>. A closure means what its
+          // constructor's scope gives it, so its hash is its own and the
+          // constructor's: any change around it skips its route. Marked
+          // only as a shell route: its body replaced in place, where the
+          // closure's variables are still in scope (a plain route's
+          // fallback could not be hoisted out of it).
+          for (const st of m.value.body.body) {
+            const e = st.type === "ExpressionStatement" ? st.expression : null;
+            if (!e || e.type !== "AssignmentExpression" || e.operator !== "=" || e.right.type !== "FunctionExpression") continue;
+            const l = e.left;
+            if (l.type !== "MemberExpression" || l.computed || l.object.type !== "ThisExpression" || l.property.type !== "Identifier") continue;
+            out.push({ name: s.id.name + ".this." + l.property.name, node: st, fn: e.right, closure: true,
+              hash: __sha256("closure\n" + h.nodeHash(e.right) + "\nin " + ctorHash), why: unroutable(e.right) });
+          }
         }
       }
     }
@@ -184,6 +203,7 @@ var accelTool = (function () {
       if (!f) { missed.push(m.name + ": not in this module"); continue; }
       if (f.hash !== m.hash) { missed.push(m.name + ": hash " + f.hash.slice(0, 12) + ", the route's " + m.hash.slice(0, 12)); continue; }
       if (f.why) { missed.push(m.name + ": " + f.why); continue; }
+      if (f.closure && m.shell === undefined) { missed.push(m.name + ": a function its constructor makes is marked only as a shell route"); continue; }
       const params = f.fn.params.map((p) => p.name);
       if (m.shell !== undefined) {
         edits.push({ start: f.fn.body.start, end: f.fn.body.end, text: "{\n" + m.shell + "\n}" });
@@ -457,6 +477,9 @@ var accelTool = (function () {
     if (dot < 0) return src.slice(f.node.start, f.node.end) + "\n";
     // Indent as the method was, inside a bare class of the same name.
     const lineStart = src.lastIndexOf("\n", f.node.start) + 1;
+    // A function a constructor makes: its statement, inside a bare
+    // constructor of a bare class.
+    if (f.closure) return "class " + name.slice(0, dot) + " {\n\n\tconstructor() {\n\n" + src.slice(lineStart, f.node.end) + "\n\n\t}\n\n}\n";
     return "class " + name.slice(0, dot) + " {\n\n" + src.slice(lineStart, f.node.end) + "\n\n}\n";
   }
   function sameAsOrig(src, orig, name) {

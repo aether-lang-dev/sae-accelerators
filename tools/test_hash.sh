@@ -35,5 +35,34 @@ same "...while a method not using it keeps its hash" $t/helper.js Vector3.applyM
 # An import it uses, renamed at the source.
 perl -pe "s#from './MathUtils.js'#from './MathUtils2.js'#" $src > $t/import.js
 diff_ "an imported name's module changed (clamp, via clampLength)" $t/import.js Vector3.clampLength
+# A function its constructor makes (`this.<name> = function`, a closure, as
+# three.js's MarchingCubes makes its methods): named <Class>.this.<name>,
+# hashed with the constructor around it.
+cat > $t/ctor.js <<'JS'
+const table = [ 1, 2, 3 ];
+class Field {
+	constructor( n ) {
+		let count = 0;
+		const scope = this;
+		function cell( i ) { return table[ i % 3 ] * scope.k; }
+		this.k = n;
+		this.fill = function ( a ) { for ( let i = 0; i < a.length; i ++ ) a[ i ] = cell( i ); count = a.length; };
+		this.reset = function () { count = 0; };
+	}
+}
+export { Field };
+JS
+cmp_() { if [ "$(h $2 $3)" = "$(h $t/ctor.js $3)" ]; then r=same; else r=changed; fi
+  if [ "$r" = "$4" ]; then echo "ok   $1"; else echo "FAIL $1 ($3's hash $r)"; fails=$((fails+1)); fi; }
+if [ -n "$(h $t/ctor.js Field.this.fill)" ] && target/accel hash $t/ctor.js | grep -q '"name":"Field.this.fill".*"routable":true'; then echo "ok   Field.this.fill listed, routable"; else echo "FAIL Field.this.fill not listed"; fails=$((fails+1)); fi
+sed 's/a\[ i \] = cell( i );/a[ i ] = cell( i + 1 );/' $t/ctor.js > $t/ctor-body.js
+cmp_ "a constructor-made function's body changed" $t/ctor-body.js Field.this.fill changed
+sed 's/return table\[ i % 3 \] \* scope.k;/return table[ i % 3 ] + scope.k;/' $t/ctor.js > $t/ctor-helper.js
+cmp_ "a closure it calls changed (in the constructor)" $t/ctor-helper.js Field.this.fill changed
+cmp_ "...which changes its sibling's too (the same constructor)" $t/ctor-helper.js Field.this.reset changed
+sed 's/^const table = \[ 1, 2, 3 \];/const table = [ 1, 2, 4 ];/' $t/ctor.js > $t/ctor-table.js
+cmp_ "a module-level binding the constructor uses changed" $t/ctor-table.js Field.this.fill changed
+awk '{print} /this.fill = function/{print "\t\t// a comment"}' $t/ctor.js | sed 's/^\t\t/    /' > $t/ctor-ws.js
+cmp_ "reindented, a comment added in the constructor" $t/ctor-ws.js Field.this.fill same
 echo "$fails failure(s)"
 [ $fails -eq 0 ]

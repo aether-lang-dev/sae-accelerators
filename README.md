@@ -120,6 +120,47 @@ more than the loop.
 Every planted bug (`harness/planted-drawrange.sh`: eight in the kernel,
 four in objarr:w's checks and its store back) fails the route's test.
 
+three's webgl_marchingcubes is the next (thrae.js's
+`sae-port/marchingcubes/`): metaballs, a 3D field filled and polygonized
+every frame in JavaScript by the examples' `MarchingCubes` (reset, ten
+`addBall`s, `addPlaneY`, `update`: polygonize, compNorm, VIntX/Y/Z and
+posnormtriv over every cell). MarchingCubes makes its methods in its
+constructor (`this.update = function () {...}`, closures over its tables
+and scratch lists), so the marker learned one more form: a function a
+top-level class's constructor makes as a statement of its body, named
+`MarchingCubes.this.update`, hashed with the constructor around it, and
+marked only as a shell route, whose shell can name the closure's
+variables (docs/route-abi.md, "Functions a constructor makes"). thrae.js
+routes six of them (reset, addBall, addPlaneX/Y/Z, update), each its loop
+as a kernel, with only spec words sae's own dispatcher already has (no new
+word). The frame (`harness/marchingcubes-thrae.sh`: the example's
+updateCubes on a fixed clock, then AeRenderer.render with a stand-in gfx,
+200 frames, the median of 5 runs; the hash line identical unrouted and
+routed, ms):
+
+| ms a frame (updateCubes / with render) | unrouted | routed | Node (V8 JIT) |
+|---|--:|--:|--:|
+| Mac (M6), resolution 28 (the example's) | 12.73 / 12.77 | 0.28 / 0.31 | 0.26 / 0.28 |
+| Mac (M6), resolution 56 | 93.1 / 93.2 | 1.89 / 1.94 | 1.82 / 1.87 |
+| cachyos (N100), resolution 28 | 33.3 / 33.5 | 1.12 / 1.23 | 0.99 / 1.08 |
+| cachyos (N100), resolution 56 | 230.6 / 231.1 | 7.76 / 8.11 | 6.85 / 7.26 |
+
+2026-12-02 (cachyos's load average about 1, another agent's GPU helper
+running). The hash lines: `e4ccff6` (28) and `5c4ea522` (56) on the Mac,
+and `e4ccff6` on sae's saejs too; `498dd0c0` and `c72bf493` on cachyos;
+each identical unrouted and routed. They differ between the two machines,
+and from Node's (`3964dbbb`, `6d835b5a`, the same on both), for one
+reason: the blobs' places come from Math.sin and Math.cos, which QuickJS
+takes from the C library (macOS's and glibc's differ in the last bit for
+some arguments) and V8 from its own port of fdlibm. The routes call no
+sin or cos (updateCubes does, in JavaScript), so they hold to the engine
+they run on. Routed, the frame is about 45 (Mac) and 30 (cachyos) times
+quicker than QuickJS's, within 15% of V8's.
+
+Every planted bug (`harness/planted-marchingcubes.sh`: eleven in update's
+kernel, one in its shell's own-object check, two in addBall's, four in the
+planes', two in reset's) fails the route's test.
+
 ## Words
 
 - **route**: an Aether function standing in for one JavaScript function.
@@ -224,6 +265,9 @@ harness/planted-instancing.sh
 BUNDLE=target/thrae-dr-loop.js RUN_JS=target/run_js_loop harness/difftest.sh ../three.js/sae-port/accel/drawrange-test.js
 NODE=node harness/drawrange-thrae.sh
 harness/planted-drawrange.sh
+BUNDLE=target/thrae-mc-loop.js RUN_JS=target/run_js_loop harness/difftest.sh ../three.js/sae-port/accel/marchingcubes-test.js
+NODE=node harness/marchingcubes-thrae.sh
+ESBUILD=/path/to/esbuild harness/planted-marchingcubes.sh
 
 # The first route on its own: 9,013 cases bit for bit, 13 that must fall back, then timings.
 cp ../three.js/sae-port/bench/dist/three-core.js target/
