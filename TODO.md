@@ -296,39 +296,34 @@ Taken verbatim today (macOS's minor version is in `target`).
 
 ### The engine change upstream
 
-`JS_GetFastArray` and `JS_GetTypedArrayData` in aether's contrib.quickjs
-(runtime/engine is the stand-in), and a raw host function, so the
-dispatcher stops reading contrib.quickjs's private struct.
+In review: aether PR #3970 (2026-12-02) gives contrib.quickjs raw host
+functions (`quickjs.raw_function`, with data and a finalizer;
+`quickjs.context`) and, in `aether_quickjs.h`, `JS_GetFastArray`,
+`JS_GetTypedArrayData` and the shape, closure and global-lexical readers
+runtime/engine/fast-array.c holds here. When it is released,
+runtime/engine and runtime/accel_route.c's AeQjsHead stand-in can go
+(sae's accel/accel_route.c already uses it).
 
 - For: the dispatcher cannot ship on a private struct. Against: a patch to
   quickjs-ng carried in aether until (if) quickjs-ng takes it.
 
-### `__ae_route` and `__ae_kernel` in sae
+### `__ae_route` and `__ae_kernel` in sae: built, OFF, for review
 
-With a routes-off switch for conformance runs.
+sae (2026-12-02): a build with `SAE_ACCEL_ROUTES=<accel build dir>` makes
+`sae-accel`, with the dispatcher (accel/accel_route.c: this repository's,
+on #3970's API, every unexpected input falling back), the two globals as
+internal gate-spec entries, and the route table (tools/accel-table.sh) as
+a unit of its own compiled -ffp-contract=off: a build of sae per
+selection. `--no-accel-routes` is the conformance switch. A default build
+compiles none of it (`when defined(SAE_ACCEL_ROUTES)`). Its review note is
+sae's docs/accelerator-routes.md; thrae.js's sae-port/instancing/routes.sh
+holds it to the JavaScript (adversarial calls, every batch byte-identical,
+cachyos frame 259-303 ms vs 3.3-7.6 ms). Turning it on is Paul's and
+Nic's decision.
 
-- For: nothing here helps a user until it is. Against: native code in sae's
-  process that page containment does not cover; the io facade and the
-  build's checks are the answer, and they should be reviewed by sae's
-  owners first.
-
-### thrae.js's routes
-
-AeRenderer's refactor into routable functions and its `sae-port/accel`
-packs are on thrae.js's `sae-port` (2026-11-30, two commits), and the
-instancing loop's route (2026-12-01). The instancing page's bundle can be
-built marked (its build.sh, THRAE_ROOT), and runs in sae as before: the
-marked functions fall back, since sae has no `__ae_kernel`. What is left
-is sae running them: they need `__ae_route`/`__ae_kernel` in sae (above),
-the engine change in the contrib.quickjs sae compiles, the route table
-linked into sae's binary (a build of sae per app selection, or a table
-that links prebuilt units: "Linking units side by side"), each kernel
-compiled with `-ffp-contract=off` while sae builds with `-Os`, and two
-globals the gate spec must name (sae's `tests/check_gate.sh` fails any
-other).
-
-- For: the horse's frame within 1.15x of V8, every batch byte-identical.
-  Against: nothing to decide here until sae has the dispatcher.
+- Open there: a key tying a marked bundle to its table (indices are not
+  authenticated at run time), aeb's lack of a define (the -D rides on
+  --with=), the in-page loop's 6.3 ms against the harness's 2 ms on cachyos.
 
 ### The hemisphere demo
 
