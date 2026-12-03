@@ -257,8 +257,12 @@ The terrain start-up, with them (`harness/terrain-thrae.sh`, the median of
 | Mac (M6) | 88.6 | 36.7 | 118.6 | 66.5 | 42.4 |
 | cachyos (N100) | 227.3 | 104.5 | 404.5 | 282.6 | 139.0 |
 
-What is left of the geometry is PlaneGeometry's constructor (its loops
-push onto Arrays), which the marker cannot take. The noise route costs
+In sae itself (`sae-accel` built from harness/thrae.sh's
+`build-thrae-loop`, the page's bundle marked the same way; cachyos, Xvfb,
+llvmpipe): the page's geometry 408 -> 165 ms and its first picture 1,138
+-> 929 ms after the page began, `spec_terrain` passing, its pixels as
+before. What is left of the geometry is PlaneGeometry's constructor (its
+loops push onto Arrays), which the marker cannot take. The noise route costs
 about 0.13 us a call against 0.87 interpreted: a page that calls it per
 sample gains six times, where terrain's generateHeight, routed whole with
 the noise inlined, gains eighty. computeBoundingSphere was 97% of the
