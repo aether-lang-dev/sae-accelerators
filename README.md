@@ -326,7 +326,11 @@ picking takes about half the time routed, the world matrices about 40%
 "routed" is the whole collection, the earlier routes included. What is
 left is the batch, thrae.js's AeRenderer walking the scene and writing
 its draws (540-odd after its new frustum culling), records rather than
-arrays, which no route here covers.
+arrays, which no route here covers. In sae itself (`sae-accel`, its route table this
+collection's routes, the page's bundle marked from the same build, on
+cachyos): the page's JavaScript a frame goes from 57.8 to 33.1 ms
+(picking 15.7 to 6.0), the pose's pixels and the cube picked as before,
+every route taken, none falling back (`--accel-stats`).
 
 Two more were written and measured and are not kept (TODO.md, "Small
 routes' entry cost"): `Object3D.updateMatrixWorld` as one kernel (no
