@@ -156,6 +156,7 @@ for each call (runtime/io/accel_io.h) and hands it over as an opaque
 | `io.f32(h, k, i)`, `io.set_f32(h, k, i, v)` | a float32 element (a store rounds to float32) |
 | `io.f64(h, k, i)`, `io.set_f64(h, k, i, v)` | a double element |
 | `io.integer(h, k, i)` | an element of a Uint8/Uint8Clamped/Uint16/Uint32/Int32 array, by its type |
+| `io.set_int(h, k, i, v)` | a Number stored into such an element, converted as the typed array's store converts it: a Uint8ClampedArray's ToUint8Clamp (NaN and anything not over 0 is 0, 255 and over 255, else rounded to the nearest, a half to even), the others' low bits of ToInt32 (NaN and the infinities 0) |
 | `io.overlap(h, a, b)` | whether two arrays share a byte |
 | `io.hypot(x, y)` | the C library's hypot, as quickjs-ng's `Math.hypot` uses it |
 

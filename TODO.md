@@ -296,7 +296,10 @@ Taken verbatim today (macOS's minor version is in `target`).
 
 ### The engine change upstream
 
-In review: aether PR #3970 (2026-12-02) gives contrib.quickjs raw host
+Released in Aether 0.964.0 (2026-12-03: runtime/engine/build-engine.sh now
+takes the readers from contrib.quickjs there, and appends fast-array.c only
+to an older one; the AeQjsHead stand-in in runtime/accel_route.c is still
+to go). Was: aether PR #3970 (2026-12-02) gives contrib.quickjs raw host
 functions (`quickjs.raw_function`, with data and a finalizer;
 `quickjs.context`) and, in `aether_quickjs.h`, `JS_GetFastArray`,
 `JS_GetTypedArrayData` and the shape, closure and global-lexical readers

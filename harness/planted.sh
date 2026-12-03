@@ -49,8 +49,10 @@ case "$f" in runtime/engine/*) runtime/engine/build-engine.sh > /dev/null 2>&1 ;
 case "$f" in
   *.js) if [ -n "${PAGE:-}" ]; then
           T=$P/build/github.com/aether-lang-dev/thrae.js
+          inject=""
+          [ -f "$T/sae-port/$PAGE/dom.js" ] && inject="--inject:$(cd "$T" && pwd)/sae-port/$PAGE/dom.js"
           "${ESBUILD:-esbuild}" "$T/sae-port/$PAGE/three-sae.js" --bundle --format=iife --global-name=THREE --target=es2020 \
-              --log-level=warning --alias:three="$(cd "$T" && pwd)/src/Three.Core.js" --outfile=$P/bundle.js || { echo "FAIL: bundle"; exit 1; }
+              --log-level=warning --alias:three="$(cd "$T" && pwd)/src/Three.Core.js" $inject --outfile=$P/bundle.js || { echo "FAIL: bundle"; exit 1; }
           bundle=$P/bundle.js
         fi ;;
 esac

@@ -161,6 +161,55 @@ Every planted bug (`harness/planted-marchingcubes.sh`: eleven in update's
 kernel, one in its shell's own-object check, two in addBall's, four in the
 planes', two in reset's) fails the route's test.
 
+three's webgl_geometry_terrain is the next (thrae.js's
+`sae-port/terrain/`), and the first whose JavaScript runs once, at start-up,
+not each frame: a heightmap of four octaves of ImprovedNoise (262,144
+calls), its 65,536 pixels shaded by their slope, a canvas four times the
+size drawn between them (the page's AeCanvas, the 2D canvas's stand-in)
+and a million pixels lifted by the example's seeded noise. thrae.js routes
+generateHeight (its octaves, ImprovedNoise.noise and MathUtils.lerp
+transcribed, `covers`), generateTexture (two kernels: the shading, with
+Vector3's normalize and dot, and the noise, with the example's generator,
+`Math.sin(seed++) * 10000`'s fraction, whose seed the shell stores back)
+and AeCanvas's drawScaled (an opaque source magnified). The io facade
+gained one accessor, `io.set_int` (a Number stored into a Uint8/
+Uint8Clamped/Uint16/Uint32/Int32 element as the typed array's store
+converts it: docs/route-abi.md); the spec words are global, same, num,
+enum, writable and ta, all in sae's own dispatcher. The start-up
+(`harness/terrain-thrae.sh`: thrae.js's profile.js, a process a run, the
+median of 5; the hash line `f1f960d2`, the heights, vertices, texture and
+first batch, identical unrouted and routed, and the same under Node, on
+both machines: the generator's sines agree here), ms:
+
+| ms | heightmap | geometry | texture (its drawImage) | to the first batch |
+|---|--:|--:|--:|--:|
+| Mac (M6), unrouted | 231.7 | 87.3 | 553.5 (425.1) | 873.6 |
+| Mac (M6), routed | 2.8 | 86.4 | 25.3 (12.7) | 115.2 |
+| Mac (M6), Node (V8 JIT) | 12.6 | 8.5 | 19.1 (9.6) | 41.7 |
+| cachyos (N100), unrouted | 556.0 | 226.8 | 1460.1 (1114.9) | 2239.5 |
+| cachyos (N100), routed | 26.0 | 229.2 | 147.4 (85.8) | 407.1 |
+| cachyos (N100), Node (V8 JIT) | 35.7 | 31.4 | 70.7 (32.2) | 142.7 |
+
+2026-12-03 (the Mac's load average about 3 from other work, cachyos's
+about 2). The geometry (PlaneGeometry's 65,536 vertices made, then
+rotateX: BufferAttribute.applyMatrix4 and applyNormalMatrix a vertex at a
+time) is not routed and is now most of what is left. In sae itself, a
+routes build (`sae-accel`) on cachyos takes the page's first picture from
+4.6 s to 1.1 s (thrae.js's sae-port/terrain/README.md).
+
+`terrain-test.js` (thrae.js's sae-port/accel) runs the three on the
+example's sizes and small ones, 184 lines identical routed, unrouted,
+unmarked (and under Node but for a RangeError's words); every planted bug
+(`harness/planted-terrain.sh`: ten in the heights' kernel, nine in the
+texture's two, four in drawScaled's, one in generateTexture's shell, two
+in io.set_int) fails it.
+
+This repository's own tools on Aether 0.964.0: tools/accel.ae's `${'$'}{`
+(a literal `${` in a string) is `\${` now (0.964.0 refuses the old
+form), and runtime/engine/build-engine.sh no longer appends fast-array.c's
+readers to a contrib.quickjs that has them (aether#3970, in 0.964.0) and
+copies its aether_quickjs.h.
+
 ## Words
 
 - **route**: an Aether function standing in for one JavaScript function.
@@ -211,7 +260,7 @@ but speed. They will live beside routes in a package's companion pack.
 
 ## Run it
 
-Needs Aether 0.951.0 (`ae`), and esbuild for the bundle test.
+Needs Aether 0.964.0 (`ae`), and esbuild for the bundle test.
 
 ```sh
 runtime/engine/build-engine.sh                        # target/engine/qjsx: contrib.quickjs + the engine change
@@ -268,6 +317,9 @@ harness/planted-drawrange.sh
 BUNDLE=target/thrae-mc-loop.js RUN_JS=target/run_js_loop harness/difftest.sh ../three.js/sae-port/accel/marchingcubes-test.js
 NODE=node harness/marchingcubes-thrae.sh
 ESBUILD=/path/to/esbuild harness/planted-marchingcubes.sh
+BUNDLE=target/thrae-tr-loop.js RUN_JS=target/run_js_loop harness/difftest.sh ../three.js/sae-port/accel/terrain-test.js
+NODE=node harness/terrain-thrae.sh
+ESBUILD=/path/to/esbuild harness/planted-terrain.sh
 
 # The first route on its own: 9,013 cases bit for bit, 13 that must fall back, then timings.
 cp ../three.js/sae-port/bench/dist/three-core.js target/

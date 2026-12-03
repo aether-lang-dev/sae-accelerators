@@ -26,8 +26,16 @@ out="$root/target/engine/qjsx"
 rm -rf "$out"
 mkdir -p "$out/amalgamation"
 cp "$src/aether_quickjs.c" "$out/"
+# 0.964.0 and later: the raw host functions and engine readers' header (aether#3970)
+[ -f "$src/aether_quickjs.h" ] && cp "$src/aether_quickjs.h" "$out/"
 cp "$src/amalgamation/quickjs.h" "$out/amalgamation/"
-cat "$src/amalgamation/quickjs-amalgam.c" "$here/fast-array.c" > "$out/amalgamation/quickjs-amalgam.c"
+# fast-array.c's engine readers are contrib.quickjs's own from Aether
+# 0.964.0 (aether#3970, in aether_quickjs.c): appended only to an older one.
+if grep -q 'JS_GetFastArray(JSContext' "$src/aether_quickjs.c"; then
+  cp "$src/amalgamation/quickjs-amalgam.c" "$out/amalgamation/quickjs-amalgam.c"
+else
+  cat "$src/amalgamation/quickjs-amalgam.c" "$here/fast-array.c" > "$out/amalgamation/quickjs-amalgam.c"
+fi
 # The module itself, renamed: contrib.quickjs's module.ae as module qjsx.
 cp "$src/module.ae" "$out/module.ae"
 cp "$src/amalgamation/quickjs.h" "$root/runtime/quickjs.h"

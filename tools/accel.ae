@@ -572,7 +572,7 @@ run_build(argc: int) {
             }
             index_of = "${index_of}    if target == ${json_str_(q, "${pkg} ${modpath} ${fname}")} { return ${idx} }\n"
             table = "${table}    if idx == ${idx} { return ${an}.route(inp as io.Io) }\n"
-            specs = "${specs}    why = accel.spec(q, ${idx}, ${json_str_(q, label)}, ${json_str_(q, spec)})\n    if why != \"\" { return \"route ${idx}: ${'$'}{why}\" }\n"
+            specs = "${specs}    why = accel.spec(q, ${idx}, ${json_str_(q, label)}, ${json_str_(q, spec)})\n    if why != \"\" { return \"route ${idx}: \${why}\" }\n"
             marks_js = "${marks_js}(marks.get(${key}) || marks.set(${key}, []).get(${key})).push({name: ${json_str_(q, fname)}, hash: ${json_str_(q, want)}, index: ${idx}});\n"
         } else {
             // A shell route: each of its kernels gets the next index; the
@@ -601,7 +601,7 @@ run_build(argc: int) {
                 body = string.string_replace_all(body, "__AE_KERNEL_${kn}", "${kidx}")
                 table = "${table}    if idx == ${kidx} { return ${an}.${kn}(inp as io.Io) }\n"
                 kspec = kspec_(mtext, kn)
-                specs = "${specs}    why = accel.spec(q, ${kidx}, ${json_str_(q, "${label} kernel ${kn}")}, ${json_str_(q, kspec)})\n    if why != \"\" { return \"kernel ${kidx}: ${'$'}{why}\" }\n"
+                specs = "${specs}    why = accel.spec(q, ${kidx}, ${json_str_(q, "${label} kernel ${kn}")}, ${json_str_(q, kspec)})\n    if why != \"\" { return \"kernel ${kidx}: \${why}\" }\n"
                 kdesc = "${kdesc} ${kn}=${kidx}"
                 index_of = "${index_of}    if target == ${json_str_(q, "${pkg} ${modpath} ${fname} kernel ${kn}")} { return ${kidx} }\n"
             }
@@ -680,7 +680,7 @@ run_build(argc: int) {
             }
             table = "${table}    if idx == ${kidx} { return ${an}.${kname}(inp as io.Io) }\n"
             kspec = kspec_all_(ttext)
-            specs = "${specs}    why = accel.spec(q, ${kidx}, ${json_str_(q, "template ${tname}")}, ${json_str_(q, kspec)})\n    if why != \"\" { return \"template ${kidx}: ${'$'}{why}\" }\n"
+            specs = "${specs}    why = accel.spec(q, ${kidx}, ${json_str_(q, "template ${tname}")}, ${json_str_(q, kspec)})\n    if why != \"\" { return \"template ${kidx}: \${why}\" }\n"
             index_of = "${index_of}    if target == ${json_str_(q, "template ${tname}")} { return ${kidx} }\n"
             temps_js = "${temps_js}__temps[${json_str_(q, th)}] = {index: ${kidx}, name: ${json_str_(q, tname)}, outs: ${json_str_(q, touts)}.split(' ').filter((x) => x)};\n"
             nt = nt + 1
