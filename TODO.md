@@ -99,6 +99,21 @@ the one the app bundles, are still to do.
   resolves them. For: no resolution of our own, the right file by
   construction. Against: one plugin per bundler.
 
+### Marked modules, no bundle
+
+`accel build` marks the package's source and then bundles. A corporate
+pipeline may serve modules unbundled from its own origin (sae's README,
+"Where sae fits": not bundling costs less where the pipeline is the
+organisation's own), and sae's module loader fetches each import on its
+own. That needs `accel build` to write the marked modules themselves, one
+per source module, with each module carrying the route table's key (sae's
+docs/accelerator-routes.md, decision condition 1).
+
+- For: the corporate setting is one of the two sae is for; matching is
+  already per module (the hash is of the unbundled source). Against: a
+  second output to test beside the bundle, and the key check moves from
+  one bundle to every marked module.
+
 ### Bundlers beyond esbuild
 
 Marking was shown to survive esbuild's bundling and minifying only.
