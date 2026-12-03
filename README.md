@@ -201,9 +201,10 @@ both machines: the generator's sines agree here), ms:
 2026-12-03 (the Mac's load average about 3 from other work, cachyos's
 about 2). The geometry (PlaneGeometry's 65,536 vertices made, then
 rotateX: BufferAttribute.applyMatrix4 and applyNormalMatrix a vertex at a
-time) is not routed and is now most of what is left. In sae itself, a
-routes build (`sae-accel`) on cachyos takes the page's first picture from
-4.6 s to 1.1 s (thrae.js's sae-port/terrain/README.md).
+time) was not routed then, and was most of what was left: it is now
+(below, "Library routes"). In sae itself, a routes build (`sae-accel`) on
+cachyos takes the page's first picture from 4.6 s to 1.1 s (thrae.js's
+sae-port/terrain/README.md).
 
 `terrain-test.js` (thrae.js's sae-port/accel) runs the three on the
 example's sizes and small ones, 184 lines identical routed, unrouted,
@@ -211,6 +212,75 @@ unmarked (and under Node but for a RangeError's words); every planted bug
 (`harness/planted-terrain.sh`: ten in the heights' kernel, nine in the
 texture's two, four in drawScaled's, one in generateTexture's shell, two
 in io.set_int) fails it.
+
+**Library routes, chosen by profiling all eleven demo pages**
+(2026-12-03, `docs/profiles/three-demos.md`: thrae.js's eleven pages run
+headless on sae's engine, every three.js core and addon function ranked
+by self time, unrouted and routed). With the pages' loops routed whole,
+what was left in three.js itself was at start-up: bounding spheres and
+vertex transforms, and ImprovedNoise for a page that calls it itself. Four
+routes, all shell routes, with only spec words sae's own dispatcher has
+(same, global, false, num, numarr, ta, writable; no objarr:w):
+
+- `ImprovedNoise.noise` (examples/jsm/math/ImprovedNoise.js): one call's
+  noise in a kernel, Math and its floor checked.
+- `BufferAttribute.applyMatrix4` and `applyNormalMatrix`
+  (src/core/BufferAttribute.js): the loop over the items, through
+  fromBufferAttribute, getX/Y/Z, Vector3's applyMatrix4 (or applyMatrix3
+  and normalize) and setXYZ, every method checked; a Float32Array, not
+  normalized. BufferGeometry's applyMatrix4, rotateX/Y/Z, translate, scale
+  and lookAt go through them.
+- `BufferGeometry.computeBoundingSphere` (src/core/BufferGeometry.js): with
+  no morph targets, the box (Box3.setFromBufferAttribute, expandByPoint,
+  Vector3's min and max), its centre and the radius loop in one kernel, the
+  centre stored by the shell (`writable`). Made for upstream's dev, which
+  thrae.js runs (r187's differs in its morph-target branch and hashes
+  differently): `versions *`, tested on `harness/addons.sh`'s tree.
+
+Each alone (`harness/library-bench.sh`: the median of 7 in one process,
+ms; the check line the same every way):
+
+| ms | Mac (M6): unrouted | routed | Node | cachyos (N100): unrouted | routed | Node |
+|---|--:|--:|--:|--:|--:|--:|
+| ImprovedNoise.noise, 262,144 calls | 228.7 | 34.3 | 9.2 | 634.8 | 107.4 | 30.7 |
+| applyMatrix4, 65,536 vertices | 24.7 | 0.131 | 0.33 | 69.1 | 0.497 | 1.31 |
+| applyNormalMatrix, 65,536 normals | 30.2 | 0.141 | 0.41 | 95.0 | 0.600 | 1.76 |
+| rotateX of the terrain's plane | 55.0 | 0.275 | 0.75 | 163.7 | 1.17 | 2.31 |
+| computeBoundingSphere, 1,000,000 vertices | 566 | 7.75 | 6.97 | 1,681 | 24.5 | 25.5 |
+| computeBoundingSphere, 100,489 vertices | 57.0 | 0.435 | 0.71 | 161 | 1.43 | 2.75 |
+
+The terrain start-up, with them (`harness/terrain-thrae.sh`, the median of
+5; the hash line `f1f960d2` as before, every way), ms:
+
+| ms | geometry, routed before | routed now | to the first batch, routed before | routed now | Node |
+|---|--:|--:|--:|--:|--:|
+| Mac (M6) | 88.6 | 36.7 | 118.6 | 66.5 | 42.4 |
+| cachyos (N100) | 227.3 | 104.5 | 404.5 | 282.6 | 139.0 |
+
+What is left of the geometry is PlaneGeometry's constructor (its loops
+push onto Arrays), which the marker cannot take. The noise route costs
+about 0.13 us a call against 0.87 interpreted: a page that calls it per
+sample gains six times, where terrain's generateHeight, routed whole with
+the noise inlined, gains eighty. computeBoundingSphere was 97% of the
+drawrange page's start-up (its million-vertex line geometry, all zeros);
+routed, it is level with V8. 2026-12-03, the Mac's load average 5 to 10
+from other work, cachyos's about 2.
+
+Every planted bug (`harness/planted-library.sh`: nine in noise, seven in
+applyMatrix4, four in applyNormalMatrix, eight in computeBoundingSphere,
+shells included) fails its pack's test. Two kinds of bug no test of the
+JavaScript's own results can see were left out, and said so there: a
+double's last bit that the float32 store rounds away, and Math.min's and
+max's -0 and NaN rules where the sphere hides them.
+
+The marching cubes page in sae, with the collection's routes: `sae-accel`
+built from the routes harness/thrae.sh's `build-thrae-fn` marks (this
+collection's packs alone), its bundle marked the same way, on cachyos
+(Xvfb, llvmpipe; 2026-12-03): `spec_marchingcubes` passes, the pose's
+pixels as before (every pixel within 6/255 of three.js on llvmpipe, the
+worst 1/255), and the page's JavaScript a frame goes from 62.2 to 2.8 ms at
+resolution 28 and from 444 to 8.6 ms at 56 (every MarchingCubes route
+taken, none falling back: `--accel-stats`).
 
 This repository's own tools on Aether 0.964.0: tools/accel.ae's `${'$'}{`
 (a literal `${` in a string) is `\${` now (0.964.0 refuses the old
@@ -285,7 +355,8 @@ AETHER_CFLAGS_EXTRA=-ffp-contract=off ae build --lib target/engine:target/build:
 
 # Each route's own test, on the marked bundle with routes and without: identical output.
 ESBUILD=/path/to/esbuild harness/bundles.sh           # three's core, as published and as marked
-for t in $(find packs -path '*/src/*' -name test.js); do harness/difftest.sh "$t"; done
+for t in $(grep -l '^versions r187' $(find packs -name meta.txt)); do
+  [ -f "${t%meta.txt}test.js" ] && harness/difftest.sh "${t%meta.txt}test.js"; done
 
 # Lucy's normals, timed, routed and not (harness/lucy.js).
 B='target/build/github.com/mrdoob/three.js'
@@ -324,12 +395,14 @@ NODE=node harness/drawrange-thrae.sh
 harness/planted-drawrange.sh
 NODE=node harness/marchingcubes-thrae.sh
 
-# Addons three ships (examples/jsm/: MarchingCubes, ImprovedNoise), on
-# upstream's own tree (the three.js checkout's dev): their tests, planted bugs.
+# Packs made for upstream's dev (`versions *`: the addons, computeBoundingSphere)
+# too, on upstream's own tree (the three.js checkout's dev): their tests, planted bugs.
 ESBUILD=/path/to/esbuild harness/addons.sh
-for t in $(find packs -path '*examples/jsm/*' -name test.js); do
-  BUNDLE=target/addons-marked.js RUN_JS=target/run_js_addons harness/difftest.sh $t; done
+for t in $(grep -l '^versions \*' $(find packs -name meta.txt)); do
+  [ -f "${t%meta.txt}test.js" ] && BUNDLE=target/addons-marked.js RUN_JS=target/run_js_addons harness/difftest.sh "${t%meta.txt}test.js"; done
 ESBUILD=/path/to/esbuild harness/planted-marchingcubes.sh
+ESBUILD=/path/to/esbuild harness/planted-library.sh    # noise, applyMatrix4/applyNormalMatrix, computeBoundingSphere
+NODE=node harness/library-bench.sh                     # each alone, timed
 BUNDLE=target/thrae-tr-loop.js RUN_JS=target/run_js_loop harness/difftest.sh ../three.js/sae-port/accel/terrain-test.js
 NODE=node harness/terrain-thrae.sh
 ESBUILD=/path/to/esbuild harness/planted-terrain.sh
@@ -398,7 +471,7 @@ machine's architecture. Nothing compiled is ever committed.
 | `fixtures/<source>@<tag>/` | upstream sources the tests hash (`github.com/mrdoob/three.js@r187`'s `src/math`, MIT) |
 | `third_party/acorn/` | acorn 8.15.0, the JavaScript parser the hash uses (MIT) |
 | `index/` | target hash → route, append-only (not populated yet) |
-| `docs/profiles/` | what is hot in real apps (the five three.js demos first) |
+| `docs/profiles/` | what is hot in real apps (the five three.js demos first; all eleven of thrae.js's pages, ranked, in `three-demos.md`) |
 
 ## Licensing
 

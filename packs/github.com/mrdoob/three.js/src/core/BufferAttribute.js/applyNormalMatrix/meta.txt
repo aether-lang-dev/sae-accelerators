@@ -1,0 +1,78 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# three's BufferAttribute.prototype.applyNormalMatrix(m), as a shell route:
+# its loop (each item read by Vector3.fromBufferAttribute, through getX,
+# getY and getZ, turned by Vector3.applyNormalMatrix, that is applyMatrix3
+# then normalize: divideScalar(length() || 1), multiplyScalar(1 / s), and
+# stored by setXYZ) in one kernel, for a Float32Array that is not
+# normalized, when every method on the way and Math.sqrt are the
+# originals; else the loop as written. BufferGeometry.applyMatrix4 calls it
+# for the normals with the matrix's normal matrix: the terrain example's
+# PlaneGeometry turned flat, 65,536 normals.
+source github.com/mrdoob/three.js
+npm three
+license MIT
+versions r187 0.187.0
+module src/core/BufferAttribute.js
+function BufferAttribute.applyNormalMatrix
+hash dacca9dab3140e18b92972b6a719ee4a74a8274100f41b29cfe8d6001303da30
+shell shell.js
+# The functions the kernel transcribes, by content (same proves identity).
+covers src/math/Vector3.js Vector3.fromBufferAttribute ead92cd3bd6f869dd80494abb54eb1e4c9d3ed0a3810f9d8d138b69b6524ebd2
+covers src/math/Vector3.js Vector3.applyNormalMatrix 1f31457e79d8102eae65d599d59467e41a9dff32162bf63d9c7475b17da88064
+covers src/math/Vector3.js Vector3.applyMatrix3 f81356957c297f76755eac92c8b6fe97483ad8e18666a7583ef23a06c2cebaac
+covers src/math/Vector3.js Vector3.normalize a750d5d47d7ed0f2a6abc8f07a8a2b818545a510b19eead89bd0510e4c38c0f0
+covers src/math/Vector3.js Vector3.divideScalar 7a77e3315db7da2ae645d9bd290d252f94c20260a43e5489cebe93896685120d
+covers src/math/Vector3.js Vector3.multiplyScalar 62e8a188416508662de932ab4282d3a2e8212f460aed39f741debfc58c8a2942
+covers src/math/Vector3.js Vector3.length 846c7b4fc4ceab211edfdb26a16d44bdfaa06c24c04079481a540cc686ed12b8
+covers src/core/BufferAttribute.js BufferAttribute.getX e85c18369969d2176d145a66d82e84381c3582106f0e0ea0f3ad0e17c8ce01f1
+covers src/core/BufferAttribute.js BufferAttribute.getY ee3c69d13f3398257a90de6fa24c0b6d7b7f3a89c67ec0458e002da2572de77f
+covers src/core/BufferAttribute.js BufferAttribute.getZ a0e58ea541a761368feaaa154f3c47c66b67c559f07c75d44efe7d717ffb882e
+covers src/core/BufferAttribute.js BufferAttribute.setXYZ 9f5f37d9fc253eb49862301f0ae6e3eb77b9da9b27d0dc6890f98b699378413f
+# refs: taken when the module has loaded. refs[0] the module's scratch
+# vector, which the loop's Vector3 methods are called on (no script can
+# reach it: every use writes it before reading)
+ref _vector
+ref Vector3.prototype.fromBufferAttribute
+ref Vector3.prototype.applyNormalMatrix
+ref Vector3.prototype.applyMatrix3
+ref Vector3.prototype.normalize
+ref Vector3.prototype.divideScalar
+ref Vector3.prototype.multiplyScalar
+ref Vector3.prototype.length
+ref BufferAttribute.prototype.getX
+ref BufferAttribute.prototype.getY
+ref BufferAttribute.prototype.getZ
+ref BufferAttribute.prototype.setXYZ
+ref Math
+ref Math.sqrt
+kernel normal
+kspec normal params refs self m
+kspec normal same refs.0.fromBufferAttribute refs.1
+kspec normal same refs.0.applyNormalMatrix refs.2
+kspec normal same refs.0.applyMatrix3 refs.3
+kspec normal same refs.0.normalize refs.4
+kspec normal same refs.0.divideScalar refs.5
+kspec normal same refs.0.multiplyScalar refs.6
+kspec normal same refs.0.length refs.7
+kspec normal same self.getX refs.8
+kspec normal same self.getY refs.9
+kspec normal same self.getZ refs.10
+kspec normal same self.setXYZ refs.11
+# Math, as code finds it (length's), and its sqrt
+kspec normal global Math refs.12
+kspec normal same refs.12.sqrt refs.13
+# getX and setXYZ (de)normalize when normalized is truthy: not here
+kspec normal false self.normalized
+# numbers 0 the count (the loop's bound, read once), 1 the item size
+kspec normal num self.count
+kspec normal num self.itemSize
+# arrays 0 the attribute's (written), 1 a copy of m.elements
+kspec normal ta:f32w self.array
+kspec normal numarr m.elements
+# Admitted on: ../applyMatrix4/test.js (both routes), 806 lines identical
+# routed, marked unrouted and unmarked, this kernel taken 496 times and 26
+# refusals falling back; four planted bugs (harness/planted-library.sh)
+# each caught, length's NaN (`|| 1`) among them (this test's first catch).
+# 65,536 normals: 30.2 -> 0.141 ms on the Mac (M6; Node 0.41), 95.0 ->
+# 0.600 ms on cachyos (N100; Node 1.76), 2026-12-03.

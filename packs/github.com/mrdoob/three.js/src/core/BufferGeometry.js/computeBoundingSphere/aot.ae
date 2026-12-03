@@ -1,0 +1,137 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-FileCopyrightText: 2010-2025 three.js authors
+// SPDX-License-Identifier: MIT
+// three's BufferGeometry.computeBoundingSphere (src/core/BufferGeometry.js),
+// with no morph targets, up to the radius's square root:
+//   the box: Box3.setFromBufferAttribute, makeEmpty (min +Infinity, max
+//   -Infinity), then for every item expandByPoint, that is Vector3.min
+//   and max with Math.min and Math.max (NaN wins; min(-0, 0) is -0,
+//   max(-0, 0) is 0);
+//   the centre: Box3.getCenter, (0, 0, 0) when the box is empty (a max
+//   below its min on any axis), else (min + max) * 0.5;
+//   the radius: for every item Math.max(r, distanceToSquared), r from 0,
+//   dx = centre.x - x, dx * dx + dy * dy + dz * dz;
+// in the functions' own operations and order (-ffp-contract=off).
+//
+// The loops run for each whole i from 0 while i < count (none for NaN or a
+// count not over 0; a count over 2^32 is left to the JavaScript), item i
+// at b = i * itemSize, itemSize a whole number from 1 to 2^31 (else
+// declined). getX, getY and getZ read array[b], [b + 1], [b + 2]: past the
+// end undefined, so NaN, and a NaN coordinate makes that axis's min and
+// max, the centre on it and the radius NaN. So the kernel reads only the
+// items that start before the end; any item past them makes every one of
+// the four results NaN.
+//
+// io: numbers 0 count, 1 itemSize; arrays 0 the positions (f32), 1 the
+// result (f64, written: the centre's x, y, z, then the largest squared
+// distance; checked to have four elements before it is written).
+//
+// Portions Copyright 2010-2025 three.js authors (MIT): three.js's
+// BufferGeometry computeBoundingSphere, Box3 setFromBufferAttribute,
+// makeEmpty, expandByPoint, getCenter and isEmpty, Vector3 min, max,
+// fromBufferAttribute, distanceToSquared, set, addVectors and
+// multiplyScalar, and BufferAttribute getX/Y/Z, transcribed.
+import io
+import std.math
+
+// Math.min(a, b) and Math.max(a, b) for two Numbers.
+jsmin(a: float, b: float) -> float {
+    if a != a { return a }
+    if b != b { return b }
+    if a < b { return a }
+    if b < a { return b }
+    // equal: of two zeros, -0 if either is
+    if a == 0.0 && 1.0 / a < 0.0 { return a }
+    return b
+}
+
+jsmax(a: float, b: float) -> float {
+    if a != a { return a }
+    if b != b { return b }
+    if a > b { return a }
+    if b > a { return b }
+    // equal: of two zeros, +0 if either is
+    if a == 0.0 && 1.0 / a > 0.0 { return a }
+    return b
+}
+
+rd(h: io.Io, k: long, len: long) -> float {
+    if k < len { return io.f32(h, 0, k) }
+    return 0.0 / 0.0
+}
+
+sphere(h: io.Io) -> int {
+    count = io.num(h, 0)
+    s = io.num(h, 1)
+    if !(s >= 1.0 && s <= 2147483648.0 && s == math.floor(s)) { return 1 }
+    if count > 4294967296.0 { return 1 }
+    if io.len(h, 1) < 4 { return 1 }
+    long len = io.len(h, 0)
+    long sl = s as long
+    // the items the loops take (ceil(count)), and the items that start
+    // before the end
+    c = 0.0
+    if count > 0.0 { c = math.ceil(count) }
+    long want = c as long
+    long m = (len + sl - 1) / sl
+    past = 0
+    long n = want
+    if want > m {
+        past = 1
+        n = m
+    }
+    nan = 0.0 / 0.0
+    inf = 1.0 / 0.0
+    minx = inf
+    miny = inf
+    minz = inf
+    maxx = 0.0 - inf
+    maxy = 0.0 - inf
+    maxz = 0.0 - inf
+    long i = 0
+    while i < n {
+        long b = i * sl
+        x = rd(h, b, len)
+        y = rd(h, b + 1, len)
+        z = rd(h, b + 2, len)
+        minx = jsmin(minx, x)
+        miny = jsmin(miny, y)
+        minz = jsmin(minz, z)
+        maxx = jsmax(maxx, x)
+        maxy = jsmax(maxy, y)
+        maxz = jsmax(maxz, z)
+        i = i + 1
+    }
+    if past == 1 {
+        minx = nan
+        miny = nan
+        minz = nan
+        maxx = nan
+        maxy = nan
+        maxz = nan
+    }
+    cx = 0.0
+    cy = 0.0
+    cz = 0.0
+    if !(maxx < minx || maxy < miny || maxz < minz) {
+        cx = (minx + maxx) * 0.5
+        cy = (miny + maxy) * 0.5
+        cz = (minz + maxz) * 0.5
+    }
+    r = 0.0
+    i = 0
+    while i < n {
+        long b = i * sl
+        dx = cx - rd(h, b, len)
+        dy = cy - rd(h, b + 1, len)
+        dz = cz - rd(h, b + 2, len)
+        r = jsmax(r, dx * dx + dy * dy + dz * dz)
+        i = i + 1
+    }
+    if past == 1 { r = nan }
+    io.set_f64(h, 1, 0, cx)
+    io.set_f64(h, 1, 1, cy)
+    io.set_f64(h, 1, 2, cz)
+    io.set_f64(h, 1, 3, r)
+    return 0
+}

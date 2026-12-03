@@ -1,0 +1,92 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-FileCopyrightText: 2010-2025 three.js authors
+// SPDX-License-Identifier: MIT
+// three's BufferAttribute.applyMatrix4(m) (src/core/BufferAttribute.js):
+// every item read as Vector3.fromBufferAttribute reads it (getX, getY,
+// getZ), moved as Vector3.applyMatrix4 moves it,
+//   w = 1 / (e[3] x + e[7] y + e[11] z + e[15])
+//   x' = (e[0] x + e[4] y + e[8] z + e[12]) * w, and y', z' likewise,
+// and stored as setXYZ stores it, in the functions' own operations and
+// order (-ffp-contract=off).
+//
+// The loop runs for each whole i from 0 while i < count (none for NaN or a
+// count not over 0; a count over 2^32 is left to the JavaScript), item i at
+// b = i * itemSize, itemSize a whole number from 1 to 2^31 (else
+// declined). getX, getY and getZ read array[b], [b + 1], [b + 2]: past the
+// end undefined, so NaN through the arithmetic; setXYZ's stores past the
+// end are dropped, as a typed array drops them. So items wholly past the
+// end change nothing, and the kernel stops at the first of them. Items
+// that overlap (itemSize below 3) are read and written in the loop's own
+// order. Each store rounds to float32 (io.set_f32).
+//
+// io: numbers 0 count, 1 itemSize; arrays 0 the attribute's (f32,
+// written), 1 a copy of m.elements (declined when it has fewer than 16).
+//
+// Portions Copyright 2010-2025 three.js authors (MIT): three.js's
+// BufferAttribute applyMatrix4, getX/Y/Z and setXYZ, and Vector3
+// fromBufferAttribute and applyMatrix4, transcribed.
+import io
+import std.math
+
+rd(h: io.Io, k: long, len: long) -> float {
+    if k < len { return io.f32(h, 0, k) }
+    return 0.0 / 0.0
+}
+
+wr(h: io.Io, k: long, len: long, v: float) {
+    if k < len { io.set_f32(h, 0, k, v) }
+}
+
+// The items the loop touches: ceil(count), at most those that start
+// before the end; -1 when the kernel declines.
+items(count: float, s: float, len: long) -> long {
+    if !(s >= 1.0 && s <= 2147483648.0 && s == math.floor(s)) { return -1 }
+    if count > 4294967296.0 { return -1 }
+    if !(count > 0.0) { return 0 }
+    long n = math.ceil(count) as long
+    long sl = s as long
+    long m = (len + sl - 1) / sl
+    if n > m { return m }
+    return n
+}
+
+
+apply(h: io.Io) -> int {
+    long len = io.len(h, 0)
+    long n = items(io.num(h, 0), io.num(h, 1), len)
+    if n < 0 { return 1 }
+    if io.len(h, 1) < 16 { return 1 }
+    long s = io.num(h, 1) as long
+    e0 = io.f64(h, 1, 0)
+    e1 = io.f64(h, 1, 1)
+    e2 = io.f64(h, 1, 2)
+    e3 = io.f64(h, 1, 3)
+    e4 = io.f64(h, 1, 4)
+    e5 = io.f64(h, 1, 5)
+    e6 = io.f64(h, 1, 6)
+    e7 = io.f64(h, 1, 7)
+    e8 = io.f64(h, 1, 8)
+    e9 = io.f64(h, 1, 9)
+    e10 = io.f64(h, 1, 10)
+    e11 = io.f64(h, 1, 11)
+    e12 = io.f64(h, 1, 12)
+    e13 = io.f64(h, 1, 13)
+    e14 = io.f64(h, 1, 14)
+    e15 = io.f64(h, 1, 15)
+    long i = 0
+    while i < n {
+        long b = i * s
+        x = rd(h, b, len)
+        y = rd(h, b + 1, len)
+        z = rd(h, b + 2, len)
+        w = 1.0 / (e3 * x + e7 * y + e11 * z + e15)
+        nx = (e0 * x + e4 * y + e8 * z + e12) * w
+        ny = (e1 * x + e5 * y + e9 * z + e13) * w
+        nz = (e2 * x + e6 * y + e10 * z + e14) * w
+        wr(h, b, len, nx)
+        wr(h, b + 1, len, ny)
+        wr(h, b + 2, len, nz)
+        i = i + 1
+    }
+    return 0
+}

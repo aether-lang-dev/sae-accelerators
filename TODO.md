@@ -41,6 +41,54 @@ not seen (docs/design.md, "What the hash covers").
   imports the way the bundler will (exports maps, conditions), which is
   much of a bundler's work; meanwhile the differential tests stand guard.
 
+### A reference from another module
+
+A shell route's `ref` lines are evaluated at the end of its own module, so
+they can name only what that module has in scope. Box3.setFromBufferAttribute
+(the loop of three's computeBoundingBox: 34 ms a 100,000-vertex mesh on
+the Mac) calls the attribute's getX, getY and getZ, but Box3.js does not
+import BufferAttribute, so a route there has no original to `same` them
+against. computeBoundingSphere carries that loop itself, from
+BufferGeometry's module, which imports both (docs/profiles/three-demos.md).
+
+- **The build injects an import** for a ref naming another module of the
+  package (`ref src/core/BufferAttribute.js BufferAttribute.prototype.getX`).
+  For: any method of the package can be checked from anywhere. Against:
+  marking adds an import edge the module did not have (an import cycle in
+  some packages), and bundlers must keep it.
+- **Check by content, not identity**: a kernel's `same` compared with a
+  function whose source hashes as the covered one. For: no reference
+  needed. Against: a hash at run time (Function.prototype.toString, which
+  a page can patch), and two functions with the same text are not the same
+  closure.
+
+### Constructors
+
+The marker cannot take a constructor (docs/design.md, "What can be
+marked"). PlaneGeometry's is now most of the terrain example's geometry
+(10 ms of its 73 ms routed start-up on the Mac, 100 ms of 283 on an N100):
+its loops push vertices onto plain Arrays, then hand them to
+Float32BufferAttribute.
+
+- For: geometry constructors (Plane, Box, Sphere, Torus...) are where
+  start-up time goes once the transforms are routed. Against: a shell in a
+  constructor must keep `super()` and field initialisers in their places,
+  and the loop's results are Arrays the kernel would build (numarr:w of a
+  growing Array is not a thing yet).
+
+### One function, one hash, one pack
+
+A pack names one hash. three's computeBoundingSphere changed between r187
+and upstream's dev only in its morph-target branch (a scratch vector
+became _min and _max), outside anything the route touches, yet the
+pack (made for dev, which thrae.js runs) cannot serve r187 too: a second
+release needs its own shell (the body differs) and so its own pack.
+
+- **A directory per hash** (`computeBoundingSphere/r187/`,
+  `.../dev-6c4e631a1f/`). For: each release's shell reviewed as it is.
+  Against: near-identical shells and tests to keep in step.
+- **Templates without shells** (below) would make this moot for loops.
+
 ### Templates: enclosing scopes
 
 `accel loops` keeps a name declared in an enclosing function (not the

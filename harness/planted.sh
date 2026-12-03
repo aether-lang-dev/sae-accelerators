@@ -11,17 +11,18 @@
 # harness/thrae.sh's build (run it first; edit its copies, under
 # target/src/github.com/aether-lang-dev/thrae.js@work); any other on the
 # three.js packs' (README, "Run it"), but an addon's (a pack under
-# examples/jsm/), which runs on harness/addons.sh's. BUNDLE: another of harness/thrae.sh's
+# examples/jsm/), or any with ON=addons (a pack made for upstream's dev),
+# which runs on harness/addons.sh's. BUNDLE: another of harness/thrae.sh's
 # bundles (target/thrae-dr-loop.js, the drawrange page's). PAGE (with
 # ESBUILD): a planted .js file (a shell) is bundled again, that page's.
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 f=$1; expr=$2; t=$3
-case "$t" in
-  packs/*/examples/jsm/*) deps=target/deps-addons.txt; bundle=${BUNDLE:-target/addons-marked.js}; build=target/build-addons
+case "${ON:-}:$t" in
+  addons:*|*:packs/*/examples/jsm/*) deps=target/deps-addons.txt; bundle=${BUNDLE:-target/addons-marked.js}; build=target/build-addons
                metas=$(find packs -name meta.txt) ;;
-  *sae-port/*) deps=target/deps-thrae.txt; bundle=${BUNDLE:-target/thrae-loop.js}; build=target/build-thrae-loop
+  *:*sae-port/*) deps=target/deps-thrae.txt; bundle=${BUNDLE:-target/thrae-loop.js}; build=target/build-thrae-loop
                metas=$(find packs target/src/github.com/aether-lang-dev/thrae.js@work/sae-port/accel -name meta.txt) ;;
   *)           deps=target/deps.txt; bundle=target/build/github.com/mrdoob/three.js/core.js; build=target/build
                metas=$(find packs -name meta.txt) ;;
@@ -55,6 +56,11 @@ case "$f" in
           cp target/build-addons/github.com/mrdoob/three.js/addons-entry.js "$T/"
           "${ESBUILD:-esbuild}" "$T/addons-entry.js" --bundle --format=iife --global-name=THREE --target=es2020 \
               --log-level=warning --alias:three="$T/src/Three.Core.js" --outfile=$P/bundle.js || { echo "FAIL: bundle"; exit 1; }
+          bundle=$P/bundle.js
+        elif [ "$build" = target/build ]; then
+          T=$(cd $P/build/github.com/mrdoob/three.js && pwd)
+          "${ESBUILD:-esbuild}" "$T/src/Three.Core.js" --bundle --format=iife --global-name=THREE --target=es2020 \
+              --log-level=warning --outfile=$P/bundle.js || { echo "FAIL: bundle"; exit 1; }
           bundle=$P/bundle.js
         elif [ -n "${PAGE:-}" ]; then
           T=$P/build/github.com/aether-lang-dev/thrae.js

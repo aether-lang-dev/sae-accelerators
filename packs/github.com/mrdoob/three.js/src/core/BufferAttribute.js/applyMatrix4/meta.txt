@@ -1,0 +1,59 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# three's BufferAttribute.prototype.applyMatrix4(m), as a shell route: its
+# loop (each item read by Vector3.fromBufferAttribute, through getX, getY
+# and getZ, moved by Vector3.applyMatrix4, its perspective divide included,
+# and stored by setXYZ) in one kernel, for a Float32Array that is not
+# normalized, when every method on the way is the original; else the loop
+# as written. BufferGeometry.applyMatrix4 calls it for the positions
+# (rotateX/Y/Z, translate, scale, lookAt all go there): the terrain
+# example's PlaneGeometry turned flat, 65,536 vertices.
+source github.com/mrdoob/three.js
+npm three
+license MIT
+versions r187 0.187.0
+module src/core/BufferAttribute.js
+function BufferAttribute.applyMatrix4
+hash b2833a0a8766a6654983e4c4126e7092a8f4791c9202803f175e7b446877112a
+shell shell.js
+# The functions the kernel transcribes, by content (same proves identity).
+covers src/math/Vector3.js Vector3.fromBufferAttribute ead92cd3bd6f869dd80494abb54eb1e4c9d3ed0a3810f9d8d138b69b6524ebd2
+covers src/math/Vector3.js Vector3.applyMatrix4 df91e527331ea69c4d80e9ed218f8668b3aed693db44a55307116cbfe72e3cb9
+covers src/core/BufferAttribute.js BufferAttribute.getX e85c18369969d2176d145a66d82e84381c3582106f0e0ea0f3ad0e17c8ce01f1
+covers src/core/BufferAttribute.js BufferAttribute.getY ee3c69d13f3398257a90de6fa24c0b6d7b7f3a89c67ec0458e002da2572de77f
+covers src/core/BufferAttribute.js BufferAttribute.getZ a0e58ea541a761368feaaa154f3c47c66b67c559f07c75d44efe7d717ffb882e
+covers src/core/BufferAttribute.js BufferAttribute.setXYZ 9f5f37d9fc253eb49862301f0ae6e3eb77b9da9b27d0dc6890f98b699378413f
+# refs: taken when the module has loaded. refs[0] the module's scratch
+# vector, which the loop's fromBufferAttribute and applyMatrix4 are
+# called on (no script can reach it: every use writes it before reading)
+ref _vector
+ref Vector3.prototype.fromBufferAttribute
+ref Vector3.prototype.applyMatrix4
+ref BufferAttribute.prototype.getX
+ref BufferAttribute.prototype.getY
+ref BufferAttribute.prototype.getZ
+ref BufferAttribute.prototype.setXYZ
+kernel apply
+kspec apply params refs self m
+kspec apply same refs.0.fromBufferAttribute refs.1
+kspec apply same refs.0.applyMatrix4 refs.2
+kspec apply same self.getX refs.3
+kspec apply same self.getY refs.4
+kspec apply same self.getZ refs.5
+kspec apply same self.setXYZ refs.6
+# getX and setXYZ (de)normalize when normalized is truthy: not here
+kspec apply false self.normalized
+# numbers 0 the count (the loop's bound, read once), 1 the item size
+kspec apply num self.count
+kspec apply num self.itemSize
+# arrays 0 the attribute's (written), 1 a copy of m.elements
+kspec apply ta:f32w self.array
+kspec apply numarr m.elements
+# Admitted on: test.js beside this (both routes), 806 lines identical
+# routed, marked unrouted and unmarked (harness/bundles.sh's r187 core),
+# this kernel taken 269 times and 23 refusals falling back; seven planted
+# bugs (harness/planted-library.sh) each caught. 65,536 vertices (the
+# terrain example's PlaneGeometry): 24.7 -> 0.131 ms on the Mac (M6; Node
+# 0.33), 69.1 -> 0.497 ms on cachyos (N100; Node 1.31); with
+# applyNormalMatrix, the terrain start-up's geometry 88.6 -> 36.7 ms
+# (Mac), 227.3 -> 104.5 ms (cachyos), 2026-12-03.

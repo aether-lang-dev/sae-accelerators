@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# three's examples/jsm/math/ImprovedNoise.js (npm: three/addons/math/
+# ImprovedNoise.js), ImprovedNoise.prototype.noise(x, y, z), Ken Perlin's
+# improved noise, as a shell route: one call's noise in a kernel (the
+# permutation table, fade, grad and lerp transcribed), the result left in
+# refs[2][0], when x, y and z are Numbers and Math and its floor are the
+# originals; else the function as written. Called per sample: the terrain
+# example's heightmap calls it 262,144 times.
+source github.com/mrdoob/three.js
+npm three
+# versions *: unchanged in r187 and upstream's dev of 2026-11 (thrae.js's
+# base); the hash decides where it applies.
+versions *
+license MIT
+module examples/jsm/math/ImprovedNoise.js
+function ImprovedNoise.noise
+hash 6b9b000f4172ef59b1dca116d4d78f024eff431d2000510fcdcd177576ed64db
+shell shell.js
+# noise's hash covers its module's fade, grad, the table's literal and
+# lerp's binding; MathUtils.lerp is named by import there, so it is covered
+# here. The loop that doubles the table at the module's load is not a
+# binding noise names: the kernel's table is that doubling, as
+# test.js checks against every index.
+covers src/math/MathUtils.js lerp b516c538146a2ba7a4abee52c36ba70d4764b44980bcf1334a5eac217ddb2a8d
+# refs: taken when the module has loaded
+ref Math
+ref Math.floor
+# refs[2]: the result
+ref new Float64Array( 1 )
+kernel noise
+kspec noise params refs x y z
+# Math, as code finds it, and its floor
+kspec noise global Math refs.0
+kspec noise same refs.0.floor refs.1
+# numbers 0-2
+kspec noise num x
+kspec noise num y
+kspec noise num z
+# array 0: the result (written)
+kspec noise ta:f64w refs.2
+# Admitted on: test.js beside this, 7,358 lines identical routed, marked
+# unrouted and unmarked (harness/addons.sh's bundle), the kernel taken
+# 7,348 times and 10 refusals falling back; nine planted bugs
+# (harness/planted-library.sh) each caught, grad's -0 among them (a kernel
+# negating as 0 - u was this test's first catch). 262,144 calls (the
+# terrain heightmap's octaves): 228.7 -> 34.3 ms on the Mac (M6; Node
+# 9.2), 634.8 -> 107.4 ms on cachyos (N100; Node 30.7), 2026-12-03.
