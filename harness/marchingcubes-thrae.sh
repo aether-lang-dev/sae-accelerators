@@ -7,8 +7,9 @@
 # on thrae.js's own bundle of the marching cubes page, after
 # harness/thrae.sh, at the example's resolution, 28, and at 56, three ways:
 #   unrouted   the bundle as written, no routes
-#   routed     marked with thrae.js's own routes (MarchingCubes' reset,
-#              addBall, addPlaneX/Y/Z and update, each a kernel)
+#   routed     marked with the routes (this collection's three.js pack:
+#              MarchingCubes' reset, addBall, addPlaneX/Y/Z and update,
+#              each a kernel)
 #   node       the bundle as written under Node's V8 (NODE=node)
 # The hash line (every frame's vertex count, positions, normals, field,
 # normal cache, palette and batch) must be the same unrouted and routed.

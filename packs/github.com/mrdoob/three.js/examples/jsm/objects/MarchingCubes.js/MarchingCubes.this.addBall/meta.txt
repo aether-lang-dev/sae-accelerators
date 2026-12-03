@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# three's examples/jsm/objects/MarchingCubes.js (npm: three/addons/
+# objects/MarchingCubes.js), the addBall its
+# constructor makes (a closure; hashed with the constructor), as a shell
+# route: the ball's colour and box worked out as written, then the loop
+# over the box (the field and the palette) offered to a kernel first.
+source github.com/mrdoob/three.js
+npm three
+# versions *: upstream's MarchingCubes counts its vertices in a closure
+# variable (vertexCount) since its dev of 2026-11 (6c4e631a1f, which
+# thrae.js's sae-port is based on); r187's (this.count) hashes
+# differently and takes none of these. The hash decides where they apply.
+versions *
+# Written for thrae.js (its sae-port/accel, 591d00dc1b), moved here
+# 2026-12-03: an addon three ships, so any three.js app takes them.
+license MIT
+module examples/jsm/objects/MarchingCubes.js
+function MarchingCubes.this.addBall
+hash 85b66908cb688fc3101d1a437269b3367e7667a18adfa86aa149156805ef3dd4
+shell shell.js
+# refs: taken when the module has loaded
+ref Math
+ref Math.sqrt
+kernel ball
+kspec ball params refs o c min_x max_x min_y max_y min_z max_z ballx bally ballz strength subtract sign xs ys zs radius
+# Math, as code finds it, and its sqrt
+kspec ball global Math refs.0
+kspec ball same refs.0.sqrt refs.1
+# numbers 0-20 (aot.ae's header has their order)
+kspec ball num o.size
+kspec ball num o.size2
+kspec ball num c.r
+kspec ball num c.g
+kspec ball num c.b
+kspec ball num min_x
+kspec ball num max_x
+kspec ball num min_y
+kspec ball num max_y
+kspec ball num min_z
+kspec ball num max_z
+kspec ball num ballx
+kspec ball num bally
+kspec ball num ballz
+kspec ball num strength
+kspec ball num subtract
+kspec ball num sign
+kspec ball num xs
+kspec ball num ys
+kspec ball num zs
+kspec ball num radius
+# arrays 0 the field, 1 the palette (both written)
+kspec ball ta:f32w o.field
+kspec ball ta:f32w o.palette

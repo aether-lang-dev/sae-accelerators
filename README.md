@@ -130,10 +130,18 @@ and scratch lists), so the marker learned one more form: a function a
 top-level class's constructor makes as a statement of its body, named
 `MarchingCubes.this.update`, hashed with the constructor around it, and
 marked only as a shell route, whose shell can name the closure's
-variables (docs/route-abi.md, "Functions a constructor makes"). thrae.js
-routes six of them (reset, addBall, addPlaneX/Y/Z, update), each its loop
-as a kernel, with only spec words sae's own dispatcher already has (no new
-word). The frame (`harness/marchingcubes-thrae.sh`: the example's
+variables (docs/route-abi.md, "Functions a constructor makes"). Six of
+them are routed (reset, addBall, addPlaneX/Y/Z, update), each its loop as
+a kernel, with only spec words sae's own dispatcher already has (no new
+word). Written for thrae.js, they are in this collection since 2026-12-03
+(`packs/github.com/mrdoob/three.js/examples/jsm/objects/MarchingCubes.js/`):
+MarchingCubes is an addon three ships (npm `three/addons/objects/
+MarchingCubes.js`), so any three.js app whose MarchingCubes hashes as
+upstream's takes them. Upstream's since its dev of 2026-11 does (thrae.js
+is based on it); r187's, which counts its vertices in `this.count`, does
+not (`versions *`: the hash decides). Their test runs on upstream's own
+tree (`harness/addons.sh`: the core and the addons with packs here, as
+published and marked), the test carrying the example's updateCubes. The frame (`harness/marchingcubes-thrae.sh`: the example's
 updateCubes on a fixed clock, then AeRenderer.render with a stand-in gfx,
 200 frames, the median of 5 runs; the hash line identical unrouted and
 routed, ms):
@@ -159,7 +167,7 @@ quicker than QuickJS's, within 15% of V8's.
 
 Every planted bug (`harness/planted-marchingcubes.sh`: eleven in update's
 kernel, one in its shell's own-object check, two in addBall's, four in the
-planes', two in reset's) fails the route's test.
+planes', two in reset's) fails the routes' test, on upstream's tree.
 
 three's webgl_geometry_terrain is the next (thrae.js's
 `sae-port/terrain/`), and the first whose JavaScript runs once, at start-up,
@@ -277,7 +285,7 @@ AETHER_CFLAGS_EXTRA=-ffp-contract=off ae build --lib target/engine:target/build:
 
 # Each route's own test, on the marked bundle with routes and without: identical output.
 ESBUILD=/path/to/esbuild harness/bundles.sh           # three's core, as published and as marked
-for t in $(find packs -name test.js); do harness/difftest.sh "$t"; done
+for t in $(find packs -path '*/src/*' -name test.js); do harness/difftest.sh "$t"; done
 
 # Lucy's normals, timed, routed and not (harness/lucy.js).
 B='target/build/github.com/mrdoob/three.js'
@@ -314,8 +322,13 @@ harness/planted-instancing.sh
 BUNDLE=target/thrae-dr-loop.js RUN_JS=target/run_js_loop harness/difftest.sh ../three.js/sae-port/accel/drawrange-test.js
 NODE=node harness/drawrange-thrae.sh
 harness/planted-drawrange.sh
-BUNDLE=target/thrae-mc-loop.js RUN_JS=target/run_js_loop harness/difftest.sh ../three.js/sae-port/accel/marchingcubes-test.js
 NODE=node harness/marchingcubes-thrae.sh
+
+# Addons three ships (examples/jsm/: MarchingCubes, ImprovedNoise), on
+# upstream's own tree (the three.js checkout's dev): their tests, planted bugs.
+ESBUILD=/path/to/esbuild harness/addons.sh
+for t in $(find packs -path '*examples/jsm/*' -name test.js); do
+  BUNDLE=target/addons-marked.js RUN_JS=target/run_js_addons harness/difftest.sh $t; done
 ESBUILD=/path/to/esbuild harness/planted-marchingcubes.sh
 BUNDLE=target/thrae-tr-loop.js RUN_JS=target/run_js_loop harness/difftest.sh ../three.js/sae-port/accel/terrain-test.js
 NODE=node harness/terrain-thrae.sh
@@ -349,7 +362,10 @@ different package under the same name simply takes no routes.
   team's own pack repository the same way.
 
 Under that, the path is the module's own path in the package, file name and
-all (`src/math/Matrix4.js/`), then the function (`multiplyMatrices/`).
+all (`src/math/Matrix4.js/`), then the function (`multiplyMatrices/`). An
+addon a package ships beside its core is named the same way, by its path
+in the source, not by an export alias: three's `three/addons/objects/
+MarchingCubes.js` is `examples/jsm/objects/MarchingCubes.js/`.
 A pack's `meta.txt` says `source` (that same name), `npm` (when it is on npm) and
 `versions` (tags and npm versions alike: `r187 0.187.0`), so an app's
 lockfile line can name the package either way. Fixtures carry the tag:
@@ -378,7 +394,7 @@ machine's architecture. Nothing compiled is ever committed.
 | `runtime/` | `__ae_route` and `__ae_kernel`: the dispatcher (`accel_route.c`) and its Aether module; `io/` the facade every kernel reaches its arrays through; `gate/` its signatures alone, for the capability-empty compile; `engine/` builds the engine with `JS_GetFastArray` and `JS_GetTypedArrayData` |
 | `tools/accel.ae`, `tools/js/accel.js` | `accel hash`, `accel loops`, `accel vet` and `accel build`: content hashes, templates, matching, marking, the kernel checks (scan, seal, capability-empty compile), the route table |
 | `tools/test_kernel_rules.sh` | hostile kernels, each refused by its layer |
-| `harness/` | `difftest.sh` + `difflib.js` (a route's `test.js`, run routed and not, outputs compared), `planted.sh` (a deliberate bug, which a test must catch), the first route's own test and timings (`mat4.js`, `bench_mat4.ae`), the end-to-end bench (`three-bench.sh`, `run_js.ae`), thrae.js's builds and frame (`thrae.sh`, `instancing-thrae.sh`) |
+| `harness/` | `difftest.sh` + `difflib.js` (a route's `test.js`, run routed and not, outputs compared), `planted.sh` (a deliberate bug, which a test must catch), the first route's own test and timings (`mat4.js`, `bench_mat4.ae`), the end-to-end bench (`three-bench.sh`, `run_js.ae`), thrae.js's builds and frame (`thrae.sh`, `instancing-thrae.sh`), the addons three ships, on upstream's tree (`addons.sh`) |
 | `fixtures/<source>@<tag>/` | upstream sources the tests hash (`github.com/mrdoob/three.js@r187`'s `src/math`, MIT) |
 | `third_party/acorn/` | acorn 8.15.0, the JavaScript parser the hash uses (MIT) |
 | `index/` | target hash → route, append-only (not populated yet) |

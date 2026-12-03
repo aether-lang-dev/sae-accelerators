@@ -1,0 +1,41 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-FileCopyrightText: 2010-2025 three.js authors
+// SPDX-License-Identifier: MIT
+// MarchingCubes' reset (examples/jsm/objects/MarchingCubes.js): for each
+// i from 0 while i < size3, the normal cache's [i * 3], the field's [i]
+// and the palette's [i * 3] to [i * 3 + 2] set to 0, a store past an
+// array's end dropped as a typed array drops it. Past every array's end
+// the loop stores nothing, so it stops there. A size3 over 2^31 (the loop
+// would run that long) is declined.
+//
+// io: numbers 0 size3; arrays 0 normal_cache, 1 field, 2 palette (f32,
+// written).
+//
+// Portions Copyright 2010-2025 three.js authors (MIT): the loop, transcribed.
+import io
+import std.math
+
+reset(h: io.Io) -> int {
+    s3 = io.num(h, 0)
+    if s3 > 2147483648.0 { return 1 }
+    long n = 0
+    if s3 > 0.0 { n = math.ceil(s3) as long }
+    long lc = io.len(h, 0)
+    long lf = io.len(h, 1)
+    long lp = io.len(h, 2)
+    long reach = lf
+    if lc / 3 + 1 > reach { reach = lc / 3 + 1 }
+    if lp / 3 + 1 > reach { reach = lp / 3 + 1 }
+    if n > reach { n = reach }
+    long i = 0
+    while i < n {
+        long i3 = i * 3
+        if i3 < lc { io.set_f32(h, 0, i3, 0.0) }
+        if i < lf { io.set_f32(h, 1, i, 0.0) }
+        if i3 + 2 < lp { io.set_f32(h, 2, i3 + 2, 0.0) }
+        if i3 + 1 < lp { io.set_f32(h, 2, i3 + 1, 0.0) }
+        if i3 < lp { io.set_f32(h, 2, i3, 0.0) }
+        i = i + 1
+    }
+    return 0
+}

@@ -1,0 +1,60 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-FileCopyrightText: 2010-2025 three.js authors
+// SPDX-License-Identifier: MIT
+// MarchingCubes' addPlaneY (examples/jsm/objects/MarchingCubes.js), its
+// loop: for y from 0 while y < dist, val = strength / (0.0001 + (y / size)^2) -
+// subtract, and where it is over 0, added to field[zd * z + (y * yd + x)]
+// for every x and z from 0 to size, in the loop's order and operations (-ffp-contract=off), each
+// element read, the value added and stored rounded to a float. An index
+// that is not a whole number from 0 to below the field's length reads
+// nothing and stores nothing, as a typed array has it. A loop of more
+// than 2^32 steps is declined (it would run that long; QuickJS can stop
+// a script, not a kernel).
+//
+// io: numbers 0 size, 1 yd, 2 zd, 3 dist, 4 strength, 5 subtract (the
+// locals the shell has worked out as written); arrays 0 field (f32,
+// written).
+//
+// Portions Copyright 2010-2025 three.js authors (MIT): the loop, transcribed.
+import io
+import std.math
+
+add(h: io.Io, i: float, v: float, len: float) -> int {
+    if i >= 0.0 && i < len && i == math.floor(i) {
+        long k = i as long
+        io.set_f32(h, 0, k, io.f32(h, 0, k) + v)
+    }
+    return 0
+}
+
+plane(h: io.Io) -> int {
+    size = io.num(h, 0)
+    yd = io.num(h, 1)
+    zd = io.num(h, 2)
+    dist = io.num(h, 3)
+    strength = io.num(h, 4)
+    subtract = io.num(h, 5)
+    len = io.len(h, 0) as float
+    if dist > 0.0 && size > 0.0 && !(math.ceil(dist) * math.ceil(size) * math.ceil(size) <= 4294967296.0) { return 1 }
+    y = 0.0
+    while y < dist {
+        ydiv = y / size
+        yy = ydiv * ydiv
+        val = strength / (0.0001 + yy) - subtract
+        if val > 0.0 {
+            cy = y * yd
+            x = 0.0
+            while x < size {
+                cxy = cy + x
+                z = 0.0
+                while z < size {
+                    _a = add(h, zd * z + cxy, val, len)
+                    z = z + 1.0
+                }
+                x = x + 1.0
+            }
+        }
+        y = y + 1.0
+    }
+    return 0
+}

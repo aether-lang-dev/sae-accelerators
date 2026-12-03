@@ -19,8 +19,9 @@
 #   target/thrae-mc-plain.js, target/thrae-mc-loop.js
 #                          the marching cubes page's three-sae.js (the core,
 #                          AeRenderer, MarchingCubes, the example's
-#                          updateCubes), as written and marked with those
-#                          routes (harness/marchingcubes-thrae.sh)
+#                          updateCubes), as written and marked with the
+#                          routes (this collection's MarchingCubes pack
+#                          among them: harness/marchingcubes-thrae.sh)
 #   target/thrae-tr-plain.js, target/thrae-tr-loop.js
 #                          the terrain page's three-sae.js (the core,
 #                          AeRenderer, AeCanvas, ImprovedNoise, the example's

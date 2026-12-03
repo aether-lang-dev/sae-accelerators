@@ -1,0 +1,96 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-FileCopyrightText: 2010-2025 three.js authors
+// SPDX-License-Identifier: MIT
+// MarchingCubes' addBall (examples/jsm/objects/MarchingCubes.js), its loop
+// over the ball's box (the shell works out the box, the ball's colour and
+// the rest as written): for z, y, x from their min while under their max,
+// val = strength / (0.000001 + fx * fx + fy2 + fz2) - subtract, and where
+// it is over 0, val * sign added to the field at y_offset + x, and the
+// ball's colour times contrib (1 - ratio^3 (ratio (ratio 6 - 15) + 10),
+// ratio the cell's distance from the ball's centre over the radius, by
+// Math.sqrt, the C library's, as quickjs-ng's) added to the palette's three
+// at (y_offset + x) * 3, in the loop's order and operations
+// (-ffp-contract=off), each store rounded to a float. An index that is not
+// a whole number from 0 to below its array's length reads nothing and
+// stores nothing, as a typed array has it. Declined: the field and the
+// palette sharing a byte (the order of their stores would show), a box of
+// more than 2^32 cells.
+//
+// io: numbers 0 size, 1 size2, 2 to 4 the colour's r, g, b, 5 min_x,
+// 6 max_x, 7 min_y, 8 max_y, 9 min_z, 10 max_z, 11 ballx, 12 bally,
+// 13 ballz, 14 strength (its absolute value), 15 subtract, 16 sign,
+// 17 xs, 18 ys, 19 zs, 20 radius; arrays 0 field, 1 palette (f32, written).
+//
+// Portions Copyright 2010-2025 three.js authors (MIT): the loop, transcribed.
+import io
+import std.math
+
+add(h: io.Io, k: int, i: float, v: float) -> int {
+    if i >= 0.0 && i < (io.len(h, k) as float) && i == math.floor(i) {
+        long j = i as long
+        io.set_f32(h, k, j, io.f32(h, k, j) + v)
+    }
+    return 0
+}
+
+span(lo: float, hi: float) -> float {
+    if hi > lo { return math.ceil(hi - lo) }
+    return 0.0
+}
+
+ball(h: io.Io) -> int {
+    size = io.num(h, 0)
+    size2 = io.num(h, 1)
+    cr = io.num(h, 2)
+    cg = io.num(h, 3)
+    cb = io.num(h, 4)
+    min_x = io.num(h, 5)
+    max_x = io.num(h, 6)
+    min_y = io.num(h, 7)
+    max_y = io.num(h, 8)
+    min_z = io.num(h, 9)
+    max_z = io.num(h, 10)
+    ballx = io.num(h, 11)
+    bally = io.num(h, 12)
+    ballz = io.num(h, 13)
+    strength = io.num(h, 14)
+    subtract = io.num(h, 15)
+    sign = io.num(h, 16)
+    xs = io.num(h, 17)
+    ys = io.num(h, 18)
+    zs = io.num(h, 19)
+    radius = io.num(h, 20)
+    if io.overlap(h, 0, 1) == 1 { return 1 }
+    if !(span(min_x, max_x) * span(min_y, max_y) * span(min_z, max_z) <= 4294967296.0) { return 1 }
+    z = min_z
+    while z < max_z {
+        z_offset = size2 * z
+        fz = z / size - ballz
+        fz2 = fz * fz
+        y = min_y
+        while y < max_y {
+            y_offset = z_offset + size * y
+            fy = y / size - bally
+            fy2 = fy * fy
+            x = min_x
+            while x < max_x {
+                fx = x / size - ballx
+                val = strength / (0.000001 + fx * fx + fy2 + fz2) - subtract
+                if val > 0.0 {
+                    i = y_offset + x
+                    _a = add(h, 0, i, val * sign)
+                    ratio = math.sqrt((x - xs) * (x - xs) + (y - ys) * (y - ys) + (z - zs) * (z - zs)) / radius
+                    contrib = 1.0 - ratio * ratio * ratio * (ratio * (ratio * 6.0 - 15.0) + 10.0)
+                    p = i * 3.0
+                    _b = add(h, 1, p + 0.0, cr * contrib)
+                    _c = add(h, 1, p + 1.0, cg * contrib)
+                    _d = add(h, 1, p + 2.0, cb * contrib)
+                }
+                x = x + 1.0
+            }
+            y = y + 1.0
+        }
+        z = z + 1.0
+    }
+    return 0
+}

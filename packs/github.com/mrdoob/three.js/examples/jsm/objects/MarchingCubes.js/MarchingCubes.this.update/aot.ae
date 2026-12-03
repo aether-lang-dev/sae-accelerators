@@ -1,0 +1,355 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-FileCopyrightText: 2010-2025 three.js authors
+// SPDX-License-Identifier: MIT
+// MarchingCubes' update (examples/jsm/objects/MarchingCubes.js), the
+// triangulation, in one call: every cell from 1 to size - 3 on each axis,
+// z then y then x, polygonized as polygonize does it (the eight corners'
+// field values against the isolation, edgeTable's bits for the cube, each
+// edge's vertex, normal and colour by VIntX, VIntY or VIntZ after compNorm
+// has made the normals of its two corners, then triTable's triangles for
+// the cube written out by posnormtriv), in the functions' own operations
+// and order (-ffp-contract=off): every store into a Float32Array rounded
+// to a float, lerp as a + (b - a) * t, compNorm only where the cache's
+// first component is 0 (+0 or -0, as === 0.0 has it). The vertices made
+// are counted (vertexCount, which the shell sets from the result).
+//
+// Every check comes before the first write: size, size2, yd and zd whole
+// (0 to 2^31; size at most 65,536), the cells' every corner and every field value compNorm
+// reads inside the field, every normal and colour index inside the cache
+// and the palette, the temporary lists 36 long, edgeTable 256 long, and
+// each of triTable's 256 rows walked as the loop walks it (in steps of 3)
+// meeting -1 inside the table with every entry before it 0 to 11; no
+// array it writes sharing a byte with another array. A store past the end
+// of the positions, normals, uvs or colours is dropped, as a typed array
+// drops it, and the vertex still counted.
+//
+// io: numbers 0 size, 1 size2, 2 halfsize, 3 isolation, 4 delta, 5 yd,
+// 6 zd, 7 material.flatShading (0 false, 1 true), 8 and 9 enableUvs and
+// enableColors (each kernel takes one value of each); arrays 0 field (f32),
+// 1 normal_cache (f32, written), 2 palette (f32), 3 positionArray, 4
+// normalArray, 5 vlist, 6 nlist, 7 clist (f32, written), 8 edgeTable, 9
+// triTable (i32), 10 the result: [0] the vertex count; 11 uvArray and/or
+// colorArray (f32, written), 12 colorArray when both are on.
+//
+// Portions Copyright 2010-2025 three.js authors (MIT): polygonize, VIntX,
+// VIntY, VIntZ, compNorm and posnormtriv, transcribed.
+import io
+import std.math
+
+// A store into array k at i, dropped past its end (i >= 0 always).
+put(h: io.Io, k: int, i: long, v: float) -> int {
+    if i < io.len(h, k) { io.set_f32(h, k, i, v) }
+    return 0
+}
+
+whole(v: float) -> int {
+    if v >= 0.0 && v <= 2147483647.0 && v == math.floor(v) { return 1 }
+    return 0
+}
+
+comp_norm(h: io.Io, q: long, yd: long, zd: long) -> int {
+    long q3 = q * 3
+    if io.f32(h, 1, q3) == 0.0 {
+        io.set_f32(h, 1, q3, io.f32(h, 0, q - 1) - io.f32(h, 0, q + 1))
+        io.set_f32(h, 1, q3 + 1, io.f32(h, 0, q - yd) - io.f32(h, 0, q + yd))
+        io.set_f32(h, 1, q3 + 2, io.f32(h, 0, q - zd) - io.f32(h, 0, q + zd))
+    }
+    return 0
+}
+
+// VIntX (axis 0), VIntY (1), VIntZ (2): q the first corner's index times 3.
+vint(h: io.Io, axis: int, q: long, offset: long, isol: float, x: float, y: float, z: float, valp1: float, valp2: float, c1: long, c2: long, delta: float, yd: long, zd: long) -> int {
+    mu = (isol - valp1) / (valp2 - valp1)
+    long q2 = q + 3
+    if axis == 0 {
+        io.set_f32(h, 5, offset, x + mu * delta)
+        io.set_f32(h, 5, offset + 1, y)
+        io.set_f32(h, 5, offset + 2, z)
+    } else if axis == 1 {
+        io.set_f32(h, 5, offset, x)
+        io.set_f32(h, 5, offset + 1, y + mu * delta)
+        io.set_f32(h, 5, offset + 2, z)
+        q2 = q + yd * 3
+    } else {
+        io.set_f32(h, 5, offset, x)
+        io.set_f32(h, 5, offset + 1, y)
+        io.set_f32(h, 5, offset + 2, z + mu * delta)
+        q2 = q + zd * 3
+    }
+    a0 = io.f32(h, 1, q)
+    io.set_f32(h, 6, offset, a0 + (io.f32(h, 1, q2) - a0) * mu)
+    a1 = io.f32(h, 1, q + 1)
+    io.set_f32(h, 6, offset + 1, a1 + (io.f32(h, 1, q2 + 1) - a1) * mu)
+    a2 = io.f32(h, 1, q + 2)
+    io.set_f32(h, 6, offset + 2, a2 + (io.f32(h, 1, q2 + 2) - a2) * mu)
+    p0 = io.f32(h, 2, c1 * 3)
+    io.set_f32(h, 7, offset, p0 + (io.f32(h, 2, c2 * 3) - p0) * mu)
+    p1 = io.f32(h, 2, c1 * 3 + 1)
+    io.set_f32(h, 7, offset + 1, p1 + (io.f32(h, 2, c2 * 3 + 1) - p1) * mu)
+    p2 = io.f32(h, 2, c1 * 3 + 2)
+    io.set_f32(h, 7, offset + 2, p2 + (io.f32(h, 2, c2 * 3 + 2) - p2) * mu)
+    return 0
+}
+
+// posnormtriv: one triangle of the lists' vertices o1, o2, o3 (each 3 times
+// an edge's number) written at vertex vc.
+tri(h: io.Io, vc: long, o1: long, o2: long, o3: long, flat: int, uv: int, col: int) -> int {
+    long c = vc * 3
+    _a = put(h, 3, c, io.f32(h, 5, o1))
+    _b = put(h, 3, c + 1, io.f32(h, 5, o1 + 1))
+    _c = put(h, 3, c + 2, io.f32(h, 5, o1 + 2))
+    _d = put(h, 3, c + 3, io.f32(h, 5, o2))
+    _e = put(h, 3, c + 4, io.f32(h, 5, o2 + 1))
+    _f = put(h, 3, c + 5, io.f32(h, 5, o2 + 2))
+    _g = put(h, 3, c + 6, io.f32(h, 5, o3))
+    _i = put(h, 3, c + 7, io.f32(h, 5, o3 + 1))
+    _j = put(h, 3, c + 8, io.f32(h, 5, o3 + 2))
+    if flat == 1 {
+        nx = (io.f32(h, 6, o1) + io.f32(h, 6, o2) + io.f32(h, 6, o3)) / 3.0
+        ny = (io.f32(h, 6, o1 + 1) + io.f32(h, 6, o2 + 1) + io.f32(h, 6, o3 + 1)) / 3.0
+        nz = (io.f32(h, 6, o1 + 2) + io.f32(h, 6, o2 + 2) + io.f32(h, 6, o3 + 2)) / 3.0
+        _k = put(h, 4, c, nx)
+        _l = put(h, 4, c + 1, ny)
+        _m = put(h, 4, c + 2, nz)
+        _n = put(h, 4, c + 3, nx)
+        _o = put(h, 4, c + 4, ny)
+        _p = put(h, 4, c + 5, nz)
+        _q = put(h, 4, c + 6, nx)
+        _r = put(h, 4, c + 7, ny)
+        _s = put(h, 4, c + 8, nz)
+    } else {
+        _k2 = put(h, 4, c, io.f32(h, 6, o1))
+        _l2 = put(h, 4, c + 1, io.f32(h, 6, o1 + 1))
+        _m2 = put(h, 4, c + 2, io.f32(h, 6, o1 + 2))
+        _n2 = put(h, 4, c + 3, io.f32(h, 6, o2))
+        _o2 = put(h, 4, c + 4, io.f32(h, 6, o2 + 1))
+        _p2 = put(h, 4, c + 5, io.f32(h, 6, o2 + 2))
+        _q2 = put(h, 4, c + 6, io.f32(h, 6, o3))
+        _r2 = put(h, 4, c + 7, io.f32(h, 6, o3 + 1))
+        _s2 = put(h, 4, c + 8, io.f32(h, 6, o3 + 2))
+    }
+    if uv >= 0 {
+        long d = vc * 2
+        _t = put(h, uv, d, io.f32(h, 5, o1))
+        _u = put(h, uv, d + 1, io.f32(h, 5, o1 + 2))
+        _v = put(h, uv, d + 2, io.f32(h, 5, o2))
+        _w = put(h, uv, d + 3, io.f32(h, 5, o2 + 2))
+        _x = put(h, uv, d + 4, io.f32(h, 5, o3))
+        _y = put(h, uv, d + 5, io.f32(h, 5, o3 + 2))
+    }
+    if col >= 0 {
+        _c0 = put(h, col, c, io.f32(h, 7, o1))
+        _c1 = put(h, col, c + 1, io.f32(h, 7, o1 + 1))
+        _c2 = put(h, col, c + 2, io.f32(h, 7, o1 + 2))
+        _c3 = put(h, col, c + 3, io.f32(h, 7, o2))
+        _c4 = put(h, col, c + 4, io.f32(h, 7, o2 + 1))
+        _c5 = put(h, col, c + 5, io.f32(h, 7, o2 + 2))
+        _c6 = put(h, col, c + 6, io.f32(h, 7, o3))
+        _c7 = put(h, col, c + 7, io.f32(h, 7, o3 + 1))
+        _c8 = put(h, col, c + 8, io.f32(h, 7, o3 + 2))
+    }
+    return 0
+}
+
+// polygonize at cell q (fx, fy, fz its place): the vertex count after it.
+polygonize(h: io.Io, fx: float, fy: float, fz: float, q: long, isol: float, vc0: long, delta: float, yd: long, zd: long, flat: int, uv: int, col: int) -> long {
+    long q1 = q + 1
+    long qy = q + yd
+    long qz = q + zd
+    long q1y = q1 + yd
+    long q1z = q1 + zd
+    long qyz = q + yd + zd
+    long q1yz = q1 + yd + zd
+    long cubeindex = 0
+    field0 = io.f32(h, 0, q)
+    field1 = io.f32(h, 0, q1)
+    field2 = io.f32(h, 0, qy)
+    field3 = io.f32(h, 0, q1y)
+    field4 = io.f32(h, 0, qz)
+    field5 = io.f32(h, 0, q1z)
+    field6 = io.f32(h, 0, qyz)
+    field7 = io.f32(h, 0, q1yz)
+    if field0 < isol { cubeindex = cubeindex | 1 }
+    if field1 < isol { cubeindex = cubeindex | 2 }
+    if field2 < isol { cubeindex = cubeindex | 8 }
+    if field3 < isol { cubeindex = cubeindex | 4 }
+    if field4 < isol { cubeindex = cubeindex | 16 }
+    if field5 < isol { cubeindex = cubeindex | 32 }
+    if field6 < isol { cubeindex = cubeindex | 128 }
+    if field7 < isol { cubeindex = cubeindex | 64 }
+    long bits = io.integer(h, 8, cubeindex)
+    if bits == 0 { return vc0 }
+    d = delta
+    fx2 = fx + d
+    fy2 = fy + d
+    fz2 = fz + d
+    if (bits & 1) != 0 {
+        _a = comp_norm(h, q, yd, zd)
+        _b = comp_norm(h, q1, yd, zd)
+        _c = vint(h, 0, q * 3, 0, isol, fx, fy, fz, field0, field1, q, q1, d, yd, zd)
+    }
+    if (bits & 2) != 0 {
+        _d = comp_norm(h, q1, yd, zd)
+        _e = comp_norm(h, q1y, yd, zd)
+        _f = vint(h, 1, q1 * 3, 3, isol, fx2, fy, fz, field1, field3, q1, q1y, d, yd, zd)
+    }
+    if (bits & 4) != 0 {
+        _g = comp_norm(h, qy, yd, zd)
+        _i = comp_norm(h, q1y, yd, zd)
+        _j = vint(h, 0, qy * 3, 6, isol, fx, fy2, fz, field2, field3, qy, q1y, d, yd, zd)
+    }
+    if (bits & 8) != 0 {
+        _k = comp_norm(h, q, yd, zd)
+        _l = comp_norm(h, qy, yd, zd)
+        _m = vint(h, 1, q * 3, 9, isol, fx, fy, fz, field0, field2, q, qy, d, yd, zd)
+    }
+    if (bits & 16) != 0 {
+        _n = comp_norm(h, qz, yd, zd)
+        _o = comp_norm(h, q1z, yd, zd)
+        _p = vint(h, 0, qz * 3, 12, isol, fx, fy, fz2, field4, field5, qz, q1z, d, yd, zd)
+    }
+    if (bits & 32) != 0 {
+        _q = comp_norm(h, q1z, yd, zd)
+        _r = comp_norm(h, q1yz, yd, zd)
+        _s = vint(h, 1, q1z * 3, 15, isol, fx2, fy, fz2, field5, field7, q1z, q1yz, d, yd, zd)
+    }
+    if (bits & 64) != 0 {
+        _t = comp_norm(h, qyz, yd, zd)
+        _u = comp_norm(h, q1yz, yd, zd)
+        _v = vint(h, 0, qyz * 3, 18, isol, fx, fy2, fz2, field6, field7, qyz, q1yz, d, yd, zd)
+    }
+    if (bits & 128) != 0 {
+        _w = comp_norm(h, qz, yd, zd)
+        _x = comp_norm(h, qyz, yd, zd)
+        _y = vint(h, 1, qz * 3, 21, isol, fx, fy, fz2, field4, field6, qz, qyz, d, yd, zd)
+    }
+    if (bits & 256) != 0 {
+        _z = comp_norm(h, q, yd, zd)
+        _a1 = comp_norm(h, qz, yd, zd)
+        _b1 = vint(h, 2, q * 3, 24, isol, fx, fy, fz, field0, field4, q, qz, d, yd, zd)
+    }
+    if (bits & 512) != 0 {
+        _c1 = comp_norm(h, q1, yd, zd)
+        _d1 = comp_norm(h, q1z, yd, zd)
+        _e1 = vint(h, 2, q1 * 3, 27, isol, fx2, fy, fz, field1, field5, q1, q1z, d, yd, zd)
+    }
+    if (bits & 1024) != 0 {
+        _f1 = comp_norm(h, q1y, yd, zd)
+        _g1 = comp_norm(h, q1yz, yd, zd)
+        _h1 = vint(h, 2, q1y * 3, 30, isol, fx2, fy2, fz, field3, field7, q1y, q1yz, d, yd, zd)
+    }
+    if (bits & 2048) != 0 {
+        _i1 = comp_norm(h, qy, yd, zd)
+        _j1 = comp_norm(h, qyz, yd, zd)
+        _k1 = vint(h, 2, qy * 3, 33, isol, fx, fy2, fz, field2, field6, qy, qyz, d, yd, zd)
+    }
+    long ci = cubeindex * 16
+    long vc = vc0
+    long i = 0
+    while io.integer(h, 9, ci + i) != 0 - 1 {
+        long o1 = ci + i
+        _t1 = tri(h, vc, 3 * io.integer(h, 9, o1), 3 * io.integer(h, 9, o1 + 1), 3 * io.integer(h, 9, o1 + 2), flat, uv, col)
+        vc = vc + 3
+        i = i + 3
+    }
+    return vc
+}
+
+// Every check, then the whole triangulation; `uv` and `col` the arrays the
+// kernel has for uvs and colours (-1: off).
+triangulate(h: io.Io, uv: int, col: int) -> int {
+    size = io.num(h, 0)
+    size2 = io.num(h, 1)
+    halfsize = io.num(h, 2)
+    isol = io.num(h, 3)
+    delta = io.num(h, 4)
+    if whole(size) == 0 || whole(size2) == 0 || whole(io.num(h, 5)) == 0 || whole(io.num(h, 6)) == 0 { return 1 }
+    long s = size as long
+    long s2 = size2 as long
+    long yd = io.num(h, 5) as long
+    long zd = io.num(h, 6) as long
+    flat = 0
+    if io.num(h, 7) == 1.0 { flat = 1 }
+    if io.len(h, 10) < 1 { return 1 }
+    if io.len(h, 5) < 36 || io.len(h, 6) < 36 || io.len(h, 7) < 36 { return 1 }
+    // The tables, as the loop would read them.
+    if io.len(h, 8) < 256 { return 1 }
+    long tl = io.len(h, 9)
+    long row = 0
+    while row < 256 {
+        long k = row * 16
+        long met = 0
+        while met == 0 {
+            if k >= tl { return 1 }
+            long t = io.integer(h, 9, k)
+            if t == 0 - 1 {
+                met = 1
+            } else {
+                if k + 2 >= tl { return 1 }
+                long j = 0
+                while j < 3 {
+                    long e = io.integer(h, 9, k + j)
+                    if e < 0 || e > 11 { return 1 }
+                    j = j + 1
+                }
+                k = k + 3
+            }
+        }
+        row = row + 1
+    }
+    // No array it writes shares a byte with another.
+    long last = 11
+    if uv < 0 && col < 0 { last = 10 }
+    if uv >= 0 && col >= 0 { last = 12 }
+    a = 0
+    while (a as long) <= last {
+        if a == 1 || a == 3 || a == 4 || a == 5 || a == 6 || a == 7 || a == 10 || a >= 11 {
+            b = 0
+            while (b as long) <= last {
+                if b != a && io.overlap(h, a, b) == 1 { return 1 }
+                b = b + 1
+            }
+        }
+        a = a + 1
+    }
+    if s > 65536 { return 1 }
+    if s < 4 {
+        io.set_f64(h, 10, 0, 0.0)
+        return 0
+    }
+    long n = s - 3
+    long qmin = s2 + s + 1
+    long qmax = s2 * n + s * n + n
+    long m = 1
+    if yd > m { m = yd }
+    if zd > m { m = zd }
+    long cmax = qmax + 1 + yd + zd
+    if qmin - m < 0 || cmax + m >= io.len(h, 0) { return 1 }
+    if cmax * 3 + 2 >= io.len(h, 1) || cmax * 3 + 2 >= io.len(h, 2) { return 1 }
+    long vc = 0
+    long z = 1
+    while z <= n {
+        long z_offset = s2 * z
+        fz = ((z as float) - halfsize) / halfsize
+        long y = 1
+        while y <= n {
+            long y_offset = z_offset + s * y
+            fy = ((y as float) - halfsize) / halfsize
+            long x = 1
+            while x <= n {
+                fx = ((x as float) - halfsize) / halfsize
+                vc = polygonize(h, fx, fy, fz, y_offset + x, isol, vc, delta, yd, zd, flat, uv, col)
+                x = x + 1
+            }
+            y = y + 1
+        }
+        z = z + 1
+    }
+    io.set_f64(h, 10, 0, vc as float)
+    return 0
+}
+
+none(h: io.Io) -> int { return triangulate(h, 0 - 1, 0 - 1) }
+uvs(h: io.Io) -> int { return triangulate(h, 11, 0 - 1) }
+colours(h: io.Io) -> int { return triangulate(h, 0 - 1, 11) }
+both(h: io.Io) -> int { return triangulate(h, 11, 12) }

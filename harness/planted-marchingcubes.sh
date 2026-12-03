@@ -1,21 +1,20 @@
 #!/bin/sh
 # SPDX-FileCopyrightText: 2026 Aether language developers and contributors
 # SPDX-License-Identifier: MIT
-# The marching cubes routes (thrae.js's MarchingCubes.this.reset, addBall,
-# addPlaneX/Y/Z and update: the functions MarchingCubes' constructor
-# makes), broken on purpose one at a time: thrae.js's marching cubes test
-# (sae-port/accel/marchingcubes-test.js) must catch every one
-# (harness/planted.sh). After harness/thrae.sh.
-#   THRAE=../three.js ESBUILD=/path/to/esbuild harness/planted-marchingcubes.sh
+# The marching cubes routes (three's examples' MarchingCubes.this.reset,
+# addBall, addPlaneX/Y/Z and update: the functions MarchingCubes'
+# constructor makes), broken on purpose one at a time: their test
+# (MarchingCubes.this.update/test.js) must catch every one
+# (harness/planted.sh), on harness/addons.sh's bundle of upstream three.
+# After harness/addons.sh.
+#   ESBUILD=/path/to/esbuild harness/planted-marchingcubes.sh
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
-THRAE=${THRAE:-../three.js}
-T=$THRAE/sae-port/accel/marchingcubes-test.js
-D=target/src/github.com/aether-lang-dev/thrae.js@work/sae-port/accel/examples/jsm/objects/MarchingCubes.js
+D=packs/github.com/mrdoob/three.js/examples/jsm/objects/MarchingCubes.js
+T=$D/MarchingCubes.this.update/test.js
 U=$D/MarchingCubes.this.update/aot.ae
 B=$D/MarchingCubes.this.addBall/aot.ae
-export BUNDLE=target/thrae-mc-loop.js PAGE=marchingcubes
 fails=0
 p() { out=$(harness/planted.sh "$1" "$2" "$T" 2>&1 | tail -1); echo "$out"; case "$out" in caught*) ;; *) fails=$((fails + 1)) ;; esac; }
 # update: a corner's bit, a lerp, compNorm's test, an edge's neighbour, flat

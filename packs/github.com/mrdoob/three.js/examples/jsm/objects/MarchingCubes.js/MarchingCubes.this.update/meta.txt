@@ -1,0 +1,131 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# three's examples/jsm/objects/MarchingCubes.js (npm: three/addons/
+# objects/MarchingCubes.js), the update its
+# constructor makes (a closure; hashed with the constructor, so polygonize,
+# VIntX/Y/Z, compNorm, posnormtriv and the tables, which the kernels
+# transcribe, are in its hash), as a shell route: the triangulation
+# offered to four kernels in turn, one for each way enableUvs and
+# enableColors can be (each takes the arrays that way writes), only for
+# the object's own update (this the constructor's scope); the shell sets
+# vertexCount from the result.
+source github.com/mrdoob/three.js
+npm three
+# versions *: upstream's MarchingCubes counts its vertices in a closure
+# variable (vertexCount) since its dev of 2026-11 (6c4e631a1f, which
+# thrae.js's sae-port is based on); r187's (this.count) hashes
+# differently and takes none of these. The hash decides where they apply.
+versions *
+# Written for thrae.js (its sae-port/accel, 591d00dc1b), moved here
+# 2026-12-03: an addon three ships, so any three.js app takes them.
+license MIT
+module examples/jsm/objects/MarchingCubes.js
+function MarchingCubes.this.update
+hash b89dd68561bbc0d78acda7b90230dc2f78f1c5d93bb8cc2129ee0398814b89c6
+shell shell.js
+# refs[0]: the result (aot.ae's header)
+ref new Float64Array( 1 )
+kernel none
+kspec none params refs o vl nl cl et tt
+# numbers 0-9 (aot.ae's header has their order)
+kspec none num o.size
+kspec none num o.size2
+kspec none num o.halfsize
+kspec none num o.isolation
+kspec none num o.delta
+kspec none num o.yd
+kspec none num o.zd
+kspec none enum o.material.flatShading =false =true
+kspec none enum o.enableUvs =false
+kspec none enum o.enableColors =false
+# arrays 0-10, then the uvs and colours this kernel writes
+kspec none ta:f32 o.field
+kspec none ta:f32w o.normal_cache
+kspec none ta:f32 o.palette
+kspec none ta:f32w o.positionArray
+kspec none ta:f32w o.normalArray
+kspec none ta:f32w vl
+kspec none ta:f32w nl
+kspec none ta:f32w cl
+kspec none ta:i32 et
+kspec none ta:i32 tt
+kspec none ta:f64w refs.0
+kernel uvs
+kspec uvs params refs o vl nl cl et tt
+# numbers 0-9 (aot.ae's header has their order)
+kspec uvs num o.size
+kspec uvs num o.size2
+kspec uvs num o.halfsize
+kspec uvs num o.isolation
+kspec uvs num o.delta
+kspec uvs num o.yd
+kspec uvs num o.zd
+kspec uvs enum o.material.flatShading =false =true
+kspec uvs enum o.enableUvs =true
+kspec uvs enum o.enableColors =false
+# arrays 0-10, then the uvs and colours this kernel writes
+kspec uvs ta:f32 o.field
+kspec uvs ta:f32w o.normal_cache
+kspec uvs ta:f32 o.palette
+kspec uvs ta:f32w o.positionArray
+kspec uvs ta:f32w o.normalArray
+kspec uvs ta:f32w vl
+kspec uvs ta:f32w nl
+kspec uvs ta:f32w cl
+kspec uvs ta:i32 et
+kspec uvs ta:i32 tt
+kspec uvs ta:f64w refs.0
+kspec uvs ta:f32w o.uvArray
+kernel colours
+kspec colours params refs o vl nl cl et tt
+# numbers 0-9 (aot.ae's header has their order)
+kspec colours num o.size
+kspec colours num o.size2
+kspec colours num o.halfsize
+kspec colours num o.isolation
+kspec colours num o.delta
+kspec colours num o.yd
+kspec colours num o.zd
+kspec colours enum o.material.flatShading =false =true
+kspec colours enum o.enableUvs =false
+kspec colours enum o.enableColors =true
+# arrays 0-10, then the uvs and colours this kernel writes
+kspec colours ta:f32 o.field
+kspec colours ta:f32w o.normal_cache
+kspec colours ta:f32 o.palette
+kspec colours ta:f32w o.positionArray
+kspec colours ta:f32w o.normalArray
+kspec colours ta:f32w vl
+kspec colours ta:f32w nl
+kspec colours ta:f32w cl
+kspec colours ta:i32 et
+kspec colours ta:i32 tt
+kspec colours ta:f64w refs.0
+kspec colours ta:f32w o.colorArray
+kernel both
+kspec both params refs o vl nl cl et tt
+# numbers 0-9 (aot.ae's header has their order)
+kspec both num o.size
+kspec both num o.size2
+kspec both num o.halfsize
+kspec both num o.isolation
+kspec both num o.delta
+kspec both num o.yd
+kspec both num o.zd
+kspec both enum o.material.flatShading =false =true
+kspec both enum o.enableUvs =true
+kspec both enum o.enableColors =true
+# arrays 0-10, then the uvs and colours this kernel writes
+kspec both ta:f32 o.field
+kspec both ta:f32w o.normal_cache
+kspec both ta:f32 o.palette
+kspec both ta:f32w o.positionArray
+kspec both ta:f32w o.normalArray
+kspec both ta:f32w vl
+kspec both ta:f32w nl
+kspec both ta:f32w cl
+kspec both ta:i32 et
+kspec both ta:i32 tt
+kspec both ta:f64w refs.0
+kspec both ta:f32w o.uvArray
+kspec both ta:f32w o.colorArray

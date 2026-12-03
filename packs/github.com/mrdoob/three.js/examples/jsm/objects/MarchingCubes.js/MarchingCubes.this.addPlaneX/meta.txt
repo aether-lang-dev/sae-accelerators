@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# three's examples/jsm/objects/MarchingCubes.js (npm: three/addons/
+# objects/MarchingCubes.js), the addPlaneX its
+# constructor makes (a closure; hashed with the constructor), as a shell
+# route: the plane's loop over the field offered to a kernel first, the
+# locals before it worked out as written.
+source github.com/mrdoob/three.js
+npm three
+# versions *: upstream's MarchingCubes counts its vertices in a closure
+# variable (vertexCount) since its dev of 2026-11 (6c4e631a1f, which
+# thrae.js's sae-port is based on); r187's (this.count) hashes
+# differently and takes none of these. The hash decides where they apply.
+versions *
+# Written for thrae.js (its sae-port/accel, 591d00dc1b), moved here
+# 2026-12-03: an addon three ships, so any three.js app takes them.
+license MIT
+module examples/jsm/objects/MarchingCubes.js
+function MarchingCubes.this.addPlaneX
+hash 98ae346a21e0a718ea3a00c31672ad898f61e7db7ebf7c384be3c5af4a951577
+shell shell.js
+kernel plane
+kspec plane params refs field size yd zd dist strength subtract
+# numbers 0-5 (aot.ae's header has their order), array 0 the field
+kspec plane num size
+kspec plane num yd
+kspec plane num zd
+kspec plane num dist
+kspec plane num strength
+kspec plane num subtract
+kspec plane ta:f32w field
