@@ -1,0 +1,330 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-FileCopyrightText: 2010-2025 three.js authors
+// SPDX-License-Identifier: MIT
+// three's Mesh._computeIntersections, one material, its triangles: which of
+// them the ray meets. Each triangle's three corners read as
+// Mesh.getVertexPosition reads them (no morph targets: BufferAttribute
+// getX, getY, getZ at the vertex times itemSize), then checkIntersection:
+// Ray.intersectTriangle (r187's watertight test, the corners reversed and
+// back faces culled for BackSide, culled for FrontSide, both faces for any
+// other side), the point Ray.at gives moved into world space
+// (Vector3.applyMatrix4, its w divided out) and its distance from the
+// world ray's origin (Vector3.distanceTo) held to near and far. Each step
+// the JavaScript's operations in its order (-ffp-contract=off). The
+// triangles met are written as their first index (the loop's i), for the
+// shell to make their intersections in the JavaScript, in the loop's
+// order; it is counted first, so the kernel declines, writing nothing,
+// when there are more than its array holds.
+//
+// Declines too where the JavaScript would read past an array (its
+// undefined making NaN corners, and a NaN intersection): a drawRange
+// start that is not a whole number, an index or a vertex outside its array.
+//
+// io: numbers 0 the material's side, 1-3 the local ray's origin, 4-6 its
+// direction, 7 near, 8 far, 9-11 the world ray's origin, 12 the position
+// attribute's itemSize, 13 drawRange.start, 14 drawRange.count, 15 for
+// `flat` the position attribute's count, for `indexed` the index's
+// itemSize, and 16 the index's count; arrays 0 a copy of
+// matrixWorld.elements, 1 the positions (Float32Array), 2 (indexed) the
+// index (Uint8/16/32Array), then the answer: [n, i0, i1, ...].
+//
+// Portions Copyright 2010-2025 three.js authors (MIT): three.js's
+// src/objects/Mesh.js _computeIntersections, getVertexPosition,
+// checkGeometryIntersection and checkIntersection, src/math/Ray.js
+// intersectTriangle and at, src/core/BufferAttribute.js getX, getY and
+// getZ, and src/math/Vector3.js fromBufferAttribute, copy, addScaledVector,
+// applyMatrix4, distanceTo and distanceToSquared, transcribed.
+import io
+import std.math
+
+// Math.max(a, b) and Math.min(a, b): NaN if either is; +0 over -0 (max),
+// -0 under +0 (min).
+jsmax(a: float, b: float) -> float {
+    if a != a || b != b { return a + b }
+    if a == b {
+        if a == 0.0 && 1.0 / a < 0.0 { return b }
+        return a
+    }
+    if a > b { return a }
+    return b
+}
+
+jsmin(a: float, b: float) -> float {
+    if a != a || b != b { return a + b }
+    if a == b {
+        if a == 0.0 && 1.0 / a > 0.0 { return b }
+        return a
+    }
+    if a < b { return a }
+    return b
+}
+
+// Whether the ray meets the triangle (a, b, c), as checkIntersection
+// answers it (not null): 1 or 0.
+meets(h: io.Io, ax: float, ay: float, az: float, bx: float, by: float, bz: float, cx: float, cy: float, cz: float) -> int {
+    side = io.num(h, 0)
+    // material.side === BackSide: ( pC, pB, pA, true ); else ( pA, pB, pC, side === FrontSide )
+    culled = 0
+    if side == 1.0 {
+        tx = ax
+        ty = ay
+        tz = az
+        ax = cx
+        ay = cy
+        az = cz
+        cx = tx
+        cy = ty
+        cz = tz
+        culled = 1
+    } else if side == 0.0 {
+        culled = 1
+    }
+    // Ray.intersectTriangle
+    ox = io.num(h, 1)
+    oy = io.num(h, 2)
+    oz = io.num(h, 3)
+    dx = io.num(h, 4)
+    dy = io.num(h, 5)
+    dz = io.num(h, 6)
+    aox = ax - ox
+    aoy = ay - oy
+    aoz = az - oz
+    box = bx - ox
+    boy = by - oy
+    boz = bz - oz
+    cox = cx - ox
+    coy = cy - oy
+    coz = cz - oz
+    adx = math.abs_float(dx)
+    ady = math.abs_float(dy)
+    adz = math.abs_float(dz)
+    dkx = 0.0
+    dky = 0.0
+    dkz = 0.0
+    akx = 0.0
+    aky = 0.0
+    akz = 0.0
+    bkx = 0.0
+    bky = 0.0
+    bkz = 0.0
+    ckx = 0.0
+    cky = 0.0
+    ckz = 0.0
+    if adx >= ady && adx >= adz {
+        dkz = dx
+        akz = aox
+        bkz = box
+        ckz = cox
+        if dx >= 0.0 {
+            dkx = dy
+            dky = dz
+            akx = aoy
+            aky = aoz
+            bkx = boy
+            bky = boz
+            ckx = coy
+            cky = coz
+        } else {
+            dkx = dz
+            dky = dy
+            akx = aoz
+            aky = aoy
+            bkx = boz
+            bky = boy
+            ckx = coz
+            cky = coy
+        }
+    } else if ady >= adz {
+        dkz = dy
+        akz = aoy
+        bkz = boy
+        ckz = coy
+        if dy >= 0.0 {
+            dkx = dz
+            dky = dx
+            akx = aoz
+            aky = aox
+            bkx = boz
+            bky = box
+            ckx = coz
+            cky = cox
+        } else {
+            dkx = dx
+            dky = dz
+            akx = aox
+            aky = aoz
+            bkx = box
+            bky = boz
+            ckx = cox
+            cky = coz
+        }
+    } else {
+        dkz = dz
+        akz = aoz
+        bkz = boz
+        ckz = coz
+        if dz >= 0.0 {
+            dkx = dx
+            dky = dy
+            akx = aox
+            aky = aoy
+            bkx = box
+            bky = boy
+            ckx = cox
+            cky = coy
+        } else {
+            dkx = dy
+            dky = dx
+            akx = aoy
+            aky = aox
+            bkx = boy
+            bky = box
+            ckx = coy
+            cky = cox
+        }
+    }
+    if dkz == 0.0 { return 0 }
+    sx = dkx / dkz
+    sy = dky / dkz
+    sz = 1.0 / dkz
+    px = akx - sx * akz
+    py = aky - sy * akz
+    qx = bkx - sx * bkz
+    qy = bky - sy * bkz
+    rx = ckx - sx * ckz
+    ry = cky - sy * ckz
+    u = rx * qy - ry * qx
+    v = px * ry - py * rx
+    w = qx * py - qy * px
+    if culled == 1 {
+        if u < 0.0 || v < 0.0 || w < 0.0 { return 0 }
+    } else {
+        if (u < 0.0 || v < 0.0 || w < 0.0) && (u > 0.0 || v > 0.0 || w > 0.0) { return 0 }
+    }
+    det = u + v + w
+    if det == 0.0 { return 0 }
+    tScaled = sz * (u * akz + v * bkz + w * ckz)
+    if det > 0.0 {
+        if tScaled < 0.0 { return 0 }
+    } else {
+        if tScaled > 0.0 { return 0 }
+    }
+    t = tScaled / det
+    // this.at( t, point ): point.copy( origin ).addScaledVector( direction, t )
+    ix = ox + dx * t
+    iy = oy + dy * t
+    iz = oz + dz * t
+    // _intersectionPointWorld.copy( point ).applyMatrix4( object.matrixWorld )
+    e0 = io.f64(h, 0, 0)
+    e1 = io.f64(h, 0, 1)
+    e2 = io.f64(h, 0, 2)
+    e3 = io.f64(h, 0, 3)
+    e4 = io.f64(h, 0, 4)
+    e5 = io.f64(h, 0, 5)
+    e6 = io.f64(h, 0, 6)
+    e7 = io.f64(h, 0, 7)
+    e8 = io.f64(h, 0, 8)
+    e9 = io.f64(h, 0, 9)
+    e10 = io.f64(h, 0, 10)
+    e11 = io.f64(h, 0, 11)
+    e12 = io.f64(h, 0, 12)
+    e13 = io.f64(h, 0, 13)
+    e14 = io.f64(h, 0, 14)
+    e15 = io.f64(h, 0, 15)
+    ww = 1.0 / (e3 * ix + e7 * iy + e11 * iz + e15)
+    wx = (e0 * ix + e4 * iy + e8 * iz + e12) * ww
+    wy = (e1 * ix + e5 * iy + e9 * iz + e13) * ww
+    wz = (e2 * ix + e6 * iy + e10 * iz + e14) * ww
+    // raycaster.ray.origin.distanceTo( _intersectionPointWorld )
+    fx = io.num(h, 9) - wx
+    fy = io.num(h, 10) - wy
+    fz = io.num(h, 11) - wz
+    distance = math.sqrt(fx * fx + fy * fy + fz * fz)
+    if distance < io.num(h, 7) || distance > io.num(h, 8) { return 0 }
+    return 1
+}
+
+// Whether vertex k (Mesh.getVertexPosition's index) is a whole number
+// whose x, y and z (at k * itemSize, + 1, + 2) are inside the positions.
+corner_ok(h: io.Io, k: float, item: long) -> int {
+    if k != k || k < 0.0 || k > 268435455.0 { return 0 }
+    long kk = k as long
+    if (kk as float) != k { return 0 }
+    if kk * item + 2 >= io.len(h, 1) { return 0 }
+    return 1
+}
+
+// The loop over the triangles, start to end by 3, `ix` the index's io
+// array (or -1: the vertices in order), answer `out`; `write` 0 counts the
+// triangles met (or -1: a read past an array), 1 writes them and their
+// count.
+walk(h: io.Io, ix: int, out: int, write: int) -> long {
+    item = io.num(h, 12)
+    if item != item || item < 1.0 || item > 65536.0 { return -1 }
+    long it = item as long
+    if (it as float) != item { return -1 }
+    ds = io.num(h, 13)
+    dc = io.num(h, 14)
+    // Math.max( 0, drawRange.start ), and Math.min( count, start + count )
+    start = jsmax(0.0, ds)
+    long iitem = 1
+    end = jsmin(io.num(h, 15), ds + dc)
+    if ix >= 0 {
+        ii = io.num(h, 15)
+        if ii != ii || ii < 1.0 || ii > 65536.0 { return -1 }
+        iitem = ii as long
+        if (iitem as float) != ii { return -1 }
+        end = jsmin(io.num(h, 16), ds + dc)
+    }
+    long n = 0
+    // NaN or an empty range: the loop does not run.
+    if start < end {
+        if start > 268435455.0 { return -1 }
+        long s = start as long
+        if (s as float) != start { return -1 }
+        i = start
+        while i < end {
+            long li = i as long
+            ka = i
+            kb = i + 1.0
+            kc = i + 2.0
+            if ix >= 0 {
+                if (li + 2) * iitem >= io.len(h, ix) { return -1 }
+                ka = io.integer(h, ix, li * iitem) as float
+                kb = io.integer(h, ix, (li + 1) * iitem) as float
+                kc = io.integer(h, ix, (li + 2) * iitem) as float
+            }
+            if corner_ok(h, ka, it) == 0 || corner_ok(h, kb, it) == 0 || corner_ok(h, kc, it) == 0 { return -1 }
+            long pa = (ka as long) * it
+            long pb = (kb as long) * it
+            long pc = (kc as long) * it
+            if meets(h, io.f32(h, 1, pa), io.f32(h, 1, pa + 1), io.f32(h, 1, pa + 2),
+                     io.f32(h, 1, pb), io.f32(h, 1, pb + 1), io.f32(h, 1, pb + 2),
+                     io.f32(h, 1, pc), io.f32(h, 1, pc + 1), io.f32(h, 1, pc + 2)) == 1 {
+                if write == 1 { io.set_f64(h, out, 1 + n, i) }
+                n = n + 1
+            }
+            i = i + 3.0
+        }
+    }
+    if write == 1 { io.set_f64(h, out, 0, n as float) }
+    return n
+}
+
+// An indexed geometry: arrays 0 matrixWorld, 1 positions, 2 the index, 3 the answer.
+indexed(h: io.Io) -> int {
+    if io.len(h, 0) < 16 { return 1 }
+    n = walk(h, 2, 3, 0)
+    if n < 0 || n + 1 > io.len(h, 3) { return 1 }
+    _w = walk(h, 2, 3, 1)
+    return 0
+}
+
+// A geometry without an index: arrays 0 matrixWorld, 1 positions, 2 the answer.
+flat(h: io.Io) -> int {
+    if io.len(h, 0) < 16 { return 1 }
+    n = walk(h, -1, 2, 0)
+    if n < 0 || n + 1 > io.len(h, 2) { return 1 }
+    _w = walk(h, -1, 2, 1)
+    return 0
+}

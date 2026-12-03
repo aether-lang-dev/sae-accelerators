@@ -609,7 +609,12 @@ run_build(argc: int) {
             report = "${report}applied  ${label} as a shell, kernels${kdesc}\n"
             refs_lines = manifest_all_(mtext, "ref")
             refs_json = pick_(q, json_str_(q, refs_lines), "JSON.stringify(x.split('\\n').filter((l) => l))")
-            marks_js = "${marks_js}(marks.get(${key}) || marks.set(${key}, []).get(${key})).push({name: ${json_str_(q, fname)}, hash: ${json_str_(q, want)}, shell: ${json_str_(q, body)}, refsVar: ${json_str_(q, refs_var)}, refs: ${refs_json}});\n"
+            // refimport <Name> <path>: an export of another module of the
+            // package the refs can name (as __ae_import_<Name>), for a method
+            // whose class the marked module does not import.
+            rimp_lines = manifest_all_(mtext, "refimport")
+            rimp_json = pick_(q, json_str_(q, rimp_lines), "JSON.stringify(x.split('\\n').filter((l) => l).map((l) => l.trim().split(/ +/)))")
+            marks_js = "${marks_js}(marks.get(${key}) || marks.set(${key}, []).get(${key})).push({name: ${json_str_(q, fname)}, hash: ${json_str_(q, want)}, shell: ${json_str_(q, body)}, refsVar: ${json_str_(q, refs_var)}, refs: ${refs_json}, imports: ${rimp_json}});\n"
         }
     }
     string.string_array_free(list)

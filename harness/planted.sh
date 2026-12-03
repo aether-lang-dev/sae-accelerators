@@ -21,11 +21,11 @@ cd "$root"
 f=$1; expr=$2; t=$3
 case "${ON:-}:$t" in
   addons:*|*:packs/*/examples/jsm/*) deps=target/deps-addons.txt; bundle=${BUNDLE:-target/addons-marked.js}; build=target/build-addons
-               metas=$(find packs -name meta.txt) ;;
+               metas=$(find packs -name meta.txt | sort) ;;
   *:*sae-port/*) deps=target/deps-thrae.txt; bundle=${BUNDLE:-target/thrae-loop.js}; build=target/build-thrae-loop
-               metas=$(find packs target/src/github.com/aether-lang-dev/thrae.js@work/sae-port/accel -name meta.txt) ;;
+               metas=$(find packs target/src/github.com/aether-lang-dev/thrae.js@work/sae-port/accel -name meta.txt | sort) ;;
   *)           deps=target/deps.txt; bundle=target/build/github.com/mrdoob/three.js/core.js; build=target/build
-               metas=$(find packs -name meta.txt) ;;
+               metas=$(find packs -name meta.txt | sort) ;;
 esac
 P=target/planted
 rm -rf $P && mkdir -p $P
@@ -68,6 +68,13 @@ case "$f" in
           [ -f "$T/sae-port/$PAGE/dom.js" ] && inject="--inject:$(cd "$T" && pwd)/sae-port/$PAGE/dom.js"
           "${ESBUILD:-esbuild}" "$T/sae-port/$PAGE/three-sae.js" --bundle --format=iife --global-name=THREE --target=es2020 \
               --log-level=warning --alias:three="$(cd "$T" && pwd)/src/Three.Core.js" $inject --outfile=$P/bundle.js || { echo "FAIL: bundle"; exit 1; }
+          bundle=$P/bundle.js
+        elif [ -n "${CORE:-}" ]; then
+          # three's own core (not thrae.js), marked by this build (CORE=1;
+          # ESBUILD), for a planted shell of a three.js pack
+          C=$P/build/github.com/mrdoob/three.js
+          "${ESBUILD:-esbuild}" "$C/src/Three.Core.js" --bundle --format=iife --global-name=THREE \
+              --target=es2020 --log-level=warning --outfile=$P/bundle.js || { echo "FAIL: bundle"; exit 1; }
           bundle=$P/bundle.js
         fi ;;
 esac

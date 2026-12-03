@@ -286,6 +286,70 @@ worst 1/255), and the page's JavaScript a frame goes from 62.2 to 2.8 ms at
 resolution 28 and from 444 to 8.6 ms at 56 (every MarchingCubes route
 taken, none falling back: `--accel-stats`).
 
+three's webgl_interactive_cubes is the next (thrae.js's
+`sae-port/interactive/`), and the first whose hot JavaScript is three's own
+library rather than code of the app's: 2,000 meshes, and every frame a
+Raycaster through all of them (`Raycaster.intersectObjects`: `Mesh.raycast`
+on each, a bounding sphere in world space, then the triangles of the few
+the ray comes near) and the renderer's `scene.updateMatrixWorld` over them
+all. So its routes are this collection's, in the three.js pack, where any
+app that raycasts takes them: `Mesh.raycast` (a shell, its bounding sphere
+test a kernel), `Mesh._computeIntersections` (a shell, one material's
+triangles a kernel, `indexed` or `flat`: which triangles the ray meets, as
+`Ray.intersectTriangle` and `checkIntersection` decide; only those make
+their intersections in the JavaScript, in the loop's order) and
+`Matrix4.invert` (a plain route), beside `compose` and `multiplyMatrices`,
+which the world matrices already took. Mesh.js does not import
+BufferAttribute, whose getX the triangles' kernel must prove the original:
+a shell's manifest can now name an export of another module of the package
+(`refimport`, docs/route-abi.md). Spec words: same, num, numarr, ta, false,
+absent, global, in, out and ret, all in sae's own dispatcher (no
+`objarr:w`). The frame (`harness/interactive-thrae.sh`: the example's
+picking with the pointer held, then scene.updateMatrixWorld, then
+AeRenderer.render with a stand-in gfx, 200 frames, the median of 5 runs;
+the hash line, every intersection, the cube picked, every world matrix and
+the batch, identical unrouted and routed), ms:
+
+| ms a frame (picking / world matrices / batch / frame) | unrouted | routed | Node (V8 JIT) |
+|---|--:|--:|--:|
+| Mac (M6) | 2.39 / 1.89 / 4.12 / 8.49 | 1.25 / 0.76 / 3.97 / 5.97 | 0.06 / 0.08 / 0.19 / 0.34 |
+| cachyos (N100) | 7.40 / 5.07 / 14.18 / 26.65 | 3.92 / 2.69 / 14.40 / 20.99 | 0.21 / 0.34 / 0.82 / 1.37 |
+
+2026-12-03 (cachyos's load average about 1.4). The hash lines: `3cec1876`
+on the Mac and `1cda245f` on cachyos, each identical unrouted and routed
+(and the bundle marked with no routes installed, as sae runs it today:
+8.81 ms on the Mac, the stubs' fallbacks 0.3 ms over the unmarked
+bundle); `85558962` under Node on both (the camera's place comes from
+Math.sin and Math.cos: the C library's in QuickJS, V8's own in Node). The
+picking takes about half the time routed, the world matrices about 40%
+(`compose` and `multiplyMatrices` from before, `invert` for the camera).
+"routed" is the whole collection, the earlier routes included. What is
+left is the batch, thrae.js's AeRenderer walking the scene and writing
+its draws (540-odd after its new frustum culling), records rather than
+arrays, which no route here covers.
+
+Two more were written and measured and are not kept (TODO.md, "Small
+routes' entry cost"): `Object3D.updateMatrixWorld` as one kernel (no
+quicker than `compose` and `multiplyMatrices` as plain routes) and
+`Frustum.intersectsObject` (its 52 checks cost more than the JavaScript).
+A frame of many small objects wants one call for all of them, which sae's
+dispatcher cannot gather yet.
+
+`test.js` beside each runs it on three r187's core, routed and not: Mesh.raycast's
+17,583 lines identical (intersections through every path: boxes,
+spheres, planes, a soup, each side, a computed bounding box, an empty
+sphere, a projective row, a singular matrix, rays of every length, near and
+far cutting, 29 cases that must refuse), _computeIntersections' 18,778 (drawRanges
+partial, fractional and past the end, Uint8/16/32 indices, itemSize 2 and
+4, an index past the positions (the JavaScript's NaN intersection), more
+triangles met than the kernel's answer holds, the thresholds where each
+test flips, 24 cases that must refuse), invert's
+3,025; every planted bug (`harness/planted-raycast.sh`: eight in the
+sphere test, thirteen in the triangles' kernels, two in their shell, four
+in invert) fails its test. A bug that only loosens the triangles' test
+cannot be seen: the shell makes every triangle the kernel reports through
+three's own JavaScript, which drops one it reported wrongly.
+
 This repository's own tools on Aether 0.964.0: tools/accel.ae's `${'$'}{`
 (a literal `${` in a string) is `\${` now (0.964.0 refuses the old
 form), and runtime/engine/build-engine.sh no longer appends fast-array.c's
@@ -354,7 +418,7 @@ tools/test_kernel_rules.sh                            # what a kernel may not do
 S='target/src/github.com/mrdoob/three.js@r187'
 mkdir -p "$S" && git -C ../three.js archive r187 src package.json LICENSE | tar xf - -C "$S"
 printf 'three 0.187.0 %s\n' "$S" > target/deps.txt   # or: github.com/mrdoob/three.js r187 <root>
-target/accel build --deps target/deps.txt --out target/build $(find packs -name meta.txt)
+target/accel build --deps target/deps.txt --out target/build $(find packs -name meta.txt | sort)
 AETHER_CFLAGS_EXTRA=-ffp-contract=off ae build --lib target/engine:target/build:runtime:. harness/run_js.ae -o target/run_js
 
 # Each route's own test, on the marked bundle with routes and without: identical output.
@@ -373,7 +437,7 @@ P='target/src/github.com/nodeca/pako@1.0.11'; J='target/src/github.com/Stuk/jszi
 mkdir -p "$P" "$J" && cp -R $NM/pako/. "$P/" && cp -R $NM/jszip/. "$J/" && rm -rf "$P/node_modules" "$J/node_modules"
 printf 'github.com/nodeca/pako 1.0.11 %s\ngithub.com/Stuk/jszip 3.10.1 %s\n' "$P" "$J" >> target/deps.txt
 printf 'github.com/aether-lang-dev/sae-accelerators/templates/5cec346b40f6/site 0 templates/5cec346b40f6/site\n' >> target/deps.txt
-target/accel build --deps target/deps.txt --out target/build --templates templates $(find packs -name meta.txt)
+target/accel build --deps target/deps.txt --out target/build --templates templates $(find packs -name meta.txt | sort)
 AETHER_CFLAGS_EXTRA=-ffp-contract=off ae build --lib target/engine:target/build:runtime:. harness/run_js.ae -o target/run_js
 ESBUILD=/path/to/esbuild harness/crc-bundles.sh && harness/crctest.sh
 for s in plain marked; do cat target/crc-$s/crc.js harness/crcbench.js > target/crcbench-$s.js; done
@@ -410,6 +474,8 @@ NODE=node harness/library-bench.sh                     # each alone, timed
 BUNDLE=target/thrae-tr-loop.js RUN_JS=target/run_js_loop harness/difftest.sh ../three.js/sae-port/accel/terrain-test.js
 NODE=node harness/terrain-thrae.sh
 ESBUILD=/path/to/esbuild harness/planted-terrain.sh
+NODE=node harness/interactive-thrae.sh
+ESBUILD=/path/to/esbuild harness/planted-raycast.sh
 
 # The first route on its own: 9,013 cases bit for bit, 13 that must fall back, then timings.
 cp ../three.js/sae-port/bench/dist/three-core.js target/

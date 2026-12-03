@@ -283,6 +283,28 @@ lookups).
   the horse), and nothing to build. Against: leaves `updateMatrixWorld`-style
   wins (many small calls) on the table.
 
+Measured on three's webgl_interactive_cubes (2026-12-03, 2,000 meshes a
+frame, Mac): a route's checks are now what decides whether a per-object
+library route pays.
+
+- `Mesh.raycast`'s bounding sphere kernel (31 checks: 14 methods the
+  originals, 12 numbers, a matrix copied, Math) does about 1.2 us of
+  interpreted work for 0.5 us: the picking went from 2.3 to 1.2 ms. Taken.
+- `Object3D.updateMatrixWorld` as a shell (compose and multiplyMatrices in
+  one kernel: 3 enums, 3 methods, 1 writable, 10 numbers, 3 matrices
+  copied, 32 doubles stored back) was no quicker than the body with
+  `compose` and `multiplyMatrices` as plain routes (0.76 against 0.73 ms
+  for 2,000). Not kept.
+- `Frustum.intersectsObject` as a shell (52 checks: six planes, each its
+  `distanceToPoint` and `normal.dot` the originals and its four numbers)
+  was slower than the JavaScript (the culling 0.2 ms more). Not kept.
+
+Both are kept in this TODO, not the packs. The next step for a frame of
+many objects is one call for all of them, not one each: a kernel over
+`scene.children` reading each element's fields (`objarr:w` does that for
+small records, and sae's dispatcher does not have it yet) and proving each
+element's methods once per shape rather than once per object.
+
 ### `numarr` copies
 
 Up to 256 doubles a call (CRC's table, a few 4x4 matrices) now come from a

@@ -197,7 +197,7 @@ var accelTool = (function () {
   // Returns {text, marked, missed}.
   function mark(src, marks) {
     const { prog, out } = functions(src);
-    const edits = [], tail = [], marked = [], missed = [];
+    const edits = [], tail = [], marked = [], missed = [], imports = new Map();
     for (const m of marks) {
       const f = out.find((x) => x.name === m.name);
       if (!f) { missed.push(m.name + ": not in this module"); continue; }
@@ -208,6 +208,12 @@ var accelTool = (function () {
       if (m.shell !== undefined) {
         edits.push({ start: f.fn.body.start, end: f.fn.body.end, text: "{\n" + m.shell + "\n}" });
         tail.push("var " + m.refsVar + " = [" + m.refs.join(", ") + "];");
+        for (const [name, from] of m.imports || []) {
+          if (!/^[A-Za-z_$][\w$]*$/.test(name) || typeof from !== "string" || !/^\.\.?\//.test(from)) { missed.push(m.name + ": refimport " + name + " " + from + ": a name and a relative path"); continue; }
+          const was = imports.get(name);
+          if (was !== undefined && was !== from) { missed.push(m.name + ": refimport " + name + " from two paths"); continue; }
+          imports.set(name, from);
+        }
         marked.push(m.name);
         continue;
       }
@@ -229,6 +235,17 @@ var accelTool = (function () {
     let at = src.startsWith("#!") ? src.indexOf("\n") + 1 : 0;
     for (const st of prog.body) { if (st.type === "ExpressionStatement" && st.directive !== undefined) at = st.end; else break; }
     const sep = at > 0 ? "\n" : "";
+    // A shell's refimports, after the module's own imports (so that the
+    // order its imports are evaluated in is unchanged), as names of their
+    // own: __ae_import_<Name>.
+    if (imports.size) {
+      let after = -1;
+      for (const st of prog.body) if (st.type === "ImportDeclaration") after = st.end;
+      if (after < 0) after = at;
+      // Every edit is in a function body, after the module's imports.
+      const decl = [...imports].map(([name, from]) => "import { " + name + " as __ae_import_" + name + " } from " + JSON.stringify(from) + ";").join("\n");
+      text = text.slice(0, after) + "\n" + decl + text.slice(after);
+    }
     text = text.slice(0, at) + sep + head + text.slice(at) +
       "\n\n// sae-accelerators: the original bodies of the marked functions, and the\n// references shell routes check methods against.\n" + tail.join("\n") + "\n";
     return { text, marked, missed };

@@ -95,6 +95,12 @@ loops:
   expressions the build evaluates once, at the end of the module
   (`var __ae_refs_<n> = [...]`): the original methods, captured when the
   module has loaded, and anything else the kernel needs (a scratch array).
+  A method of a class the module does not import is named through a
+  `refimport <Name> <path>` line: the build adds `import { <Name> as
+  __ae_import_<Name> } from '<path>';` after the module's own imports (so
+  the order its imports are evaluated in is unchanged), and a `ref` names
+  `__ae_import_<Name>.prototype.getX` (three's Mesh.js, which reads
+  BufferAttribute's getX without importing it).
 - **A kernel** (`aot.ae`, `<name>(h: io.Io) -> int`) reaches the
   typed arrays (each `ta:`/`numarr` line, numbered in spec order) and the
   numbers (each `int`/`num` line, likewise) through `io` (below), in place,

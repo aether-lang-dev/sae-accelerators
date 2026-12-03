@@ -1,0 +1,119 @@
+// SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+// SPDX-FileCopyrightText: 2010-2025 three.js authors
+// SPDX-License-Identifier: MIT
+// three's Mesh.raycast, its bounding sphere test: the geometry's sphere
+// copied and moved into world space (Sphere.applyMatrix4: Vector3.applyMatrix4
+// on the center, its w divided out; the radius times getMaxScaleOnAxis), the
+// raycaster's ray copied and recast to raycaster.near (Ray.at), then
+// Sphere.containsPoint of its origin, and when it is outside,
+// Ray.intersectSphere (an empty sphere, a miss to the side, a sphere behind)
+// and the hit's squared distance against (far - near) ** 2 (the C library's
+// pow, as quickjs-ng's ** is). Each step the JavaScript's operations in its
+// order (-ffp-contract=off): NaN fails every comparison as it does there.
+//
+// io: numbers 0-2 the geometry's sphere's center, 3 its radius, 4-6 the
+// ray's origin, 7-9 its direction, 10 near, 11 far; arrays 0 a copy of
+// matrixWorld.elements, 1 the answer: 0 the ray misses (raycast returns),
+// 1 it goes on.
+//
+// Portions Copyright 2010-2025 three.js authors (MIT): three.js's
+// src/objects/Mesh.js raycast, src/math/Sphere.js copy, applyMatrix4 and
+// containsPoint, src/math/Ray.js copy, recast, at and intersectSphere,
+// src/math/Matrix4.js getMaxScaleOnAxis, and src/math/Vector3.js copy,
+// applyMatrix4, addScaledVector, subVectors, dot and distanceToSquared,
+// transcribed.
+import io
+import std.math
+
+// Math.max(a, b): NaN if either is; +0 over -0.
+jsmax(a: float, b: float) -> float {
+    if a != a || b != b { return a + b }
+    if a == b {
+        if a == 0.0 && 1.0 / a < 0.0 { return b }
+        return a
+    }
+    if a > b { return a }
+    return b
+}
+
+sphere(h: io.Io) -> int {
+    if io.len(h, 0) < 16 || io.len(h, 1) < 1 { return 1 }
+    // _sphere.copy( geometry.boundingSphere ).applyMatrix4( matrixWorld )
+    cx = io.num(h, 0)
+    cy = io.num(h, 1)
+    cz = io.num(h, 2)
+    e0 = io.f64(h, 0, 0)
+    e1 = io.f64(h, 0, 1)
+    e2 = io.f64(h, 0, 2)
+    e3 = io.f64(h, 0, 3)
+    e4 = io.f64(h, 0, 4)
+    e5 = io.f64(h, 0, 5)
+    e6 = io.f64(h, 0, 6)
+    e7 = io.f64(h, 0, 7)
+    e8 = io.f64(h, 0, 8)
+    e9 = io.f64(h, 0, 9)
+    e10 = io.f64(h, 0, 10)
+    e11 = io.f64(h, 0, 11)
+    e12 = io.f64(h, 0, 12)
+    e13 = io.f64(h, 0, 13)
+    e14 = io.f64(h, 0, 14)
+    e15 = io.f64(h, 0, 15)
+    w = 1.0 / (e3 * cx + e7 * cy + e11 * cz + e15)
+    sx = (e0 * cx + e4 * cy + e8 * cz + e12) * w
+    sy = (e1 * cx + e5 * cy + e9 * cz + e13) * w
+    sz = (e2 * cx + e6 * cy + e10 * cz + e14) * w
+    scaleXSq = e0 * e0 + e1 * e1 + e2 * e2
+    scaleYSq = e4 * e4 + e5 * e5 + e6 * e6
+    scaleZSq = e8 * e8 + e9 * e9 + e10 * e10
+    radius = io.num(h, 3) * math.sqrt(jsmax(jsmax(scaleXSq, scaleYSq), scaleZSq))
+    // _ray.copy( raycaster.ray ).recast( raycaster.near )
+    dx = io.num(h, 7)
+    dy = io.num(h, 8)
+    dz = io.num(h, 9)
+    near = io.num(h, 10)
+    far = io.num(h, 11)
+    ox = io.num(h, 4) + dx * near
+    oy = io.num(h, 5) + dy * near
+    oz = io.num(h, 6) + dz * near
+    goes = 1.0
+    // _sphere.containsPoint( _ray.origin ) === false
+    qx = ox - sx
+    qy = oy - sy
+    qz = oz - sz
+    if !(qx * qx + qy * qy + qz * qz <= radius * radius) {
+        // _ray.intersectSphere( _sphere, _sphereHitAt ) === null
+        if radius < 0.0 {
+            goes = 0.0
+        } else {
+            vx = sx - ox
+            vy = sy - oy
+            vz = sz - oz
+            tca = vx * dx + vy * dy + vz * dz
+            d2 = vx * vx + vy * vy + vz * vz - tca * tca
+            radius2 = radius * radius
+            if d2 > radius2 {
+                goes = 0.0
+            } else {
+                thc = math.sqrt(radius2 - d2)
+                t0 = tca - thc
+                t1 = tca + thc
+                if t1 < 0.0 {
+                    goes = 0.0
+                } else {
+                    t = t0
+                    if t0 < 0.0 { t = t1 }
+                    hx = ox + dx * t
+                    hy = oy + dy * t
+                    hz = oz + dz * t
+                    // _ray.origin.distanceToSquared( _sphereHitAt ) > ( far - near ) ** 2
+                    ax = ox - hx
+                    ay = oy - hy
+                    az = oz - hz
+                    if ax * ax + ay * ay + az * az > math.pow(far - near, 2.0) { goes = 0.0 }
+                }
+            }
+        }
+    }
+    io.set_f64(h, 1, 0, goes)
+    return 0
+}

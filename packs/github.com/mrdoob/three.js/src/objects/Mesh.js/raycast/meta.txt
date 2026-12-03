@@ -1,0 +1,92 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# three's Mesh.prototype.raycast(raycaster, intersects), as a shell route:
+# its own body (shell.js), with the bounding sphere test, the step every
+# mesh of a scene takes and nearly all fail (three's webgl_interactive_cubes:
+# 2,000 cubes a frame, a handful near the ray), offered to a kernel
+# (aot.ae). The meshes the ray comes near go on in the JavaScript: the
+# inverse matrix (Matrix4.invert's own route), the box, the triangles
+# (Mesh._computeIntersections' route).
+source github.com/mrdoob/three.js
+npm three
+license MIT
+versions r187 0.187.0
+module src/objects/Mesh.js
+function Mesh.raycast
+hash 9e12e1f5232c3fb8fb1135c72a298ee26402f2fa08d852b61a8f5e29a60dea34
+shell shell.js
+# The functions the kernel transcribes.
+covers src/math/Sphere.js Sphere.copy 62f09fd0f10854011eb2a0ad8036b0b9e75cd7dea83f156a3b9324dde2d683e7
+covers src/math/Sphere.js Sphere.applyMatrix4 b72410fc0600ce9907f62e02ac5b2f58624394708acd9cbbbcebb89dd03640ec
+covers src/math/Sphere.js Sphere.containsPoint ce193c53b3dcb57c8cdf14cac4a0342c812f7cf4e5248db8b102bd1fc9ab311c
+covers src/math/Ray.js Ray.copy 569593d7fb5d7735b0eec72b6e2ac9c43889e29e0dbe7cceb039804bc320328b
+covers src/math/Ray.js Ray.recast 66f6bd824bf126cee1eecfed3c5cdbe9f53cb97f7b61887305c8bf1fd595f1f4
+covers src/math/Ray.js Ray.at a8af147598761e98890edcd85106926c09bcefb4359e13b589d45931f93ce589
+covers src/math/Ray.js Ray.intersectSphere 79dc9e1bb179fe268f22eff159ddf872fc9337ab796113f74d2079375790ea7f
+covers src/math/Matrix4.js Matrix4.getMaxScaleOnAxis c6d2d3fdba602657767975637c689719025a527dc699b6f0d4866c9833613e74
+covers src/math/Vector3.js Vector3.copy 467fc3dbb0ae2e563011157b948492317267acf79230c1fd5c4d75e69d599cfb
+covers src/math/Vector3.js Vector3.applyMatrix4 df91e527331ea69c4d80e9ed218f8668b3aed693db44a55307116cbfe72e3cb9
+covers src/math/Vector3.js Vector3.addScaledVector 2d52ab56f05b7eb2fc93d74b097804d8049f86f39d3a4a3380958e38ad9d2868
+covers src/math/Vector3.js Vector3.subVectors 9792147da129e80adcabef707ac26e58df793f71c08b6bcf45e66b8b27c051ef
+covers src/math/Vector3.js Vector3.dot 8571b5c37ffc690552b3fab61110eca21edf80dfa717fb96abfd5dac5086374a
+covers src/math/Vector3.js Vector3.distanceToSquared ee876bc480249adafeaaa9dcb891c3ca6b0556c1ca5b92bd3469101c3faf7848
+# Every method the test calls, captured when the module has loaded. The
+# module's scratch sphere, ray and hit point (and Ray.js's own scratch
+# vector) are made by their constructors and never leave their modules:
+# nothing can give them own properties, so a method found on _sphere and
+# on _sphere.center is the one every one of them finds.
+ref Sphere.prototype.copy
+ref Sphere.prototype.applyMatrix4
+ref Sphere.prototype.containsPoint
+ref Vector3.prototype.copy
+ref Vector3.prototype.applyMatrix4
+ref Ray.prototype.copy
+ref Ray.prototype.recast
+ref Ray.prototype.at
+ref Ray.prototype.intersectSphere
+ref Vector3.prototype.addScaledVector
+ref Vector3.prototype.subVectors
+ref Vector3.prototype.dot
+ref Vector3.prototype.distanceToSquared
+# refs[13]: the answer, 0 the ray misses the sphere, 1 it goes on
+ref new Float64Array( 1 )
+ref Matrix4.prototype.getMaxScaleOnAxis
+# refs[15] on: Math, and the functions of it the kernel does as the C library does
+ref Math
+ref Math.sqrt
+ref Math.max
+kernel sphere
+kspec sphere params refs mesh raycaster s r
+kspec sphere same s.copy refs.0
+kspec sphere same s.applyMatrix4 refs.1
+kspec sphere same s.containsPoint refs.2
+kspec sphere same s.center.copy refs.3
+kspec sphere same s.center.applyMatrix4 refs.4
+kspec sphere same s.center.addScaledVector refs.9
+kspec sphere same s.center.subVectors refs.10
+kspec sphere same s.center.dot refs.11
+kspec sphere same s.center.distanceToSquared refs.12
+kspec sphere same r.copy refs.5
+kspec sphere same r.recast refs.6
+kspec sphere same r.at refs.7
+kspec sphere same r.intersectSphere refs.8
+# the mesh's own matrix, whose getMaxScaleOnAxis a page could replace
+kspec sphere same mesh.matrixWorld.getMaxScaleOnAxis refs.14
+kspec sphere num mesh.geometry.boundingSphere.center.x
+kspec sphere num mesh.geometry.boundingSphere.center.y
+kspec sphere num mesh.geometry.boundingSphere.center.z
+kspec sphere num mesh.geometry.boundingSphere.radius
+kspec sphere num raycaster.ray.origin.x
+kspec sphere num raycaster.ray.origin.y
+kspec sphere num raycaster.ray.origin.z
+kspec sphere num raycaster.ray.direction.x
+kspec sphere num raycaster.ray.direction.y
+kspec sphere num raycaster.ray.direction.z
+kspec sphere num raycaster.near
+kspec sphere num raycaster.far
+kspec sphere numarr mesh.matrixWorld.elements
+kspec sphere ta:f64w refs.13
+# Math, as the code finds it (no global let shadowing it), and its functions the originals
+kspec sphere global Math refs.15
+kspec sphere same refs.15.sqrt refs.16
+kspec sphere same refs.15.max refs.17

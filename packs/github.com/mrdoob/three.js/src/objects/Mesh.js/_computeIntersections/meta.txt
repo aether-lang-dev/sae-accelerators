@@ -1,0 +1,147 @@
+# SPDX-FileCopyrightText: 2026 Aether language developers and contributors
+# SPDX-License-Identifier: MIT
+# three's Mesh.prototype._computeIntersections(raycaster, intersects,
+# rayLocalSpace), as a shell route: its own body (shell.js), with the loop
+# over one material's triangles (each read as getVertexPosition reads it,
+# then checkIntersection: Ray.intersectTriangle, the point in world space,
+# its distance against near and far) offered to a kernel, `indexed` or
+# `flat` (aot.ae), which answers which triangles the ray meets; only those
+# go through checkGeometryIntersection, in the loop's order, which checks
+# each again in three's own JavaScript. The step that is the cost of a
+# raycast against a big mesh.
+source github.com/mrdoob/three.js
+npm three
+license MIT
+versions r187 0.187.0
+module src/objects/Mesh.js
+function Mesh._computeIntersections
+hash 95dd24181e279650c7441fc08cdd5ec71fa4ee53d71c10d574324d681a5a9c7e
+shell shell.js
+# The functions the kernels transcribe (checkGeometryIntersection: up to
+# its intersection, which the shell still makes).
+covers src/objects/Mesh.js Mesh.getVertexPosition f8594cf1a7a9a0a580d3a870d0ddf7a80ac5d7a3d4d90975cc6eec4533b58555
+covers src/objects/Mesh.js checkGeometryIntersection fdf024cbf337452dab673d6b7cb3903479d2593d380ce80d37524db8a5487024
+covers src/objects/Mesh.js checkIntersection 10717cd84bc96af308d7017ba936f2b37eec1922191f9dbb9a3499de5e5a6509
+covers src/math/Ray.js Ray.intersectTriangle f6a7cfcb79fe047e5d37d9fbda96f912548e9e8c8834a909da5a0f572fa2c00d
+covers src/math/Ray.js Ray.at a8af147598761e98890edcd85106926c09bcefb4359e13b589d45931f93ce589
+covers src/core/BufferAttribute.js BufferAttribute.getX e85c18369969d2176d145a66d82e84381c3582106f0e0ea0f3ad0e17c8ce01f1
+covers src/core/BufferAttribute.js BufferAttribute.getY ee3c69d13f3398257a90de6fa24c0b6d7b7f3a89c67ec0458e002da2572de77f
+covers src/core/BufferAttribute.js BufferAttribute.getZ a0e58ea541a761368feaaa154f3c47c66b67c559f07c75d44efe7d717ffb882e
+covers src/math/Vector3.js Vector3.fromBufferAttribute ead92cd3bd6f869dd80494abb54eb1e4c9d3ed0a3810f9d8d138b69b6524ebd2
+covers src/math/Vector3.js Vector3.copy 467fc3dbb0ae2e563011157b948492317267acf79230c1fd5c4d75e69d599cfb
+covers src/math/Vector3.js Vector3.addScaledVector 2d52ab56f05b7eb2fc93d74b097804d8049f86f39d3a4a3380958e38ad9d2868
+covers src/math/Vector3.js Vector3.applyMatrix4 df91e527331ea69c4d80e9ed218f8668b3aed693db44a55307116cbfe72e3cb9
+covers src/math/Vector3.js Vector3.distanceTo 1de36d064d1c41ca6ea7558455a5a49fa044a6a0ae1de4e33adb76ae1b282d14
+covers src/math/Vector3.js Vector3.distanceToSquared ee876bc480249adafeaaa9dcb891c3ca6b0556c1ca5b92bd3469101c3faf7848
+# Mesh.js does not import BufferAttribute: its getX, getY and getZ are
+# named through an import of the marked copy's own (refimport).
+refimport BufferAttribute ../core/BufferAttribute.js
+ref Mesh.prototype.getVertexPosition
+ref __ae_import_BufferAttribute.prototype.getX
+ref __ae_import_BufferAttribute.prototype.getY
+ref __ae_import_BufferAttribute.prototype.getZ
+ref Vector3.prototype.fromBufferAttribute
+ref Ray.prototype.intersectTriangle
+ref Ray.prototype.at
+ref Vector3.prototype.copy
+ref Vector3.prototype.addScaledVector
+ref Vector3.prototype.applyMatrix4
+ref Vector3.prototype.distanceTo
+ref Vector3.prototype.distanceToSquared
+# refs[12]: Math, and the functions of it the kernels do as the C library does (abs; sqrt, max and min at 15 to 17)
+ref Math
+ref Math.abs
+# refs[14]: the answer, [n, i0, i1, ...]: up to 1,024 triangles met (more, and the body runs)
+ref new Float64Array( 1025 )
+ref Math.sqrt
+# refs[16], [17]: Math.max and Math.min, the loop's start and end (drawRange)
+ref Math.max
+ref Math.min
+kernel indexed
+kernel flat
+kspec indexed params refs mesh raycaster ray v
+kspec indexed same mesh.getVertexPosition refs.0
+kspec indexed same mesh.geometry.attributes.position.getX refs.1
+kspec indexed same mesh.geometry.attributes.position.getY refs.2
+kspec indexed same mesh.geometry.attributes.position.getZ refs.3
+kspec indexed same mesh.geometry.index.getX refs.1
+# the module's scratch vectors are Vector3s made by its constructor, which nothing else can reach: _vA's lookups stand for theirs
+kspec indexed same v.fromBufferAttribute refs.4
+kspec indexed same v.copy refs.7
+kspec indexed same v.addScaledVector refs.8
+kspec indexed same v.applyMatrix4 refs.9
+kspec indexed same ray.intersectTriangle refs.5
+kspec indexed same ray.at refs.6
+kspec indexed same raycaster.ray.origin.distanceTo refs.10
+kspec indexed same raycaster.ray.origin.distanceToSquared refs.11
+# no morph targets (getVertexPosition's morphAttributes.position)
+kspec indexed absent mesh.geometry.morphAttributes.position
+kspec indexed false mesh.geometry.attributes.position.normalized
+kspec indexed num mesh.material.side
+kspec indexed num ray.origin.x
+kspec indexed num ray.origin.y
+kspec indexed num ray.origin.z
+kspec indexed num ray.direction.x
+kspec indexed num ray.direction.y
+kspec indexed num ray.direction.z
+kspec indexed num raycaster.near
+kspec indexed num raycaster.far
+kspec indexed num raycaster.ray.origin.x
+kspec indexed num raycaster.ray.origin.y
+kspec indexed num raycaster.ray.origin.z
+kspec indexed num mesh.geometry.attributes.position.itemSize
+kspec indexed num mesh.geometry.drawRange.start
+kspec indexed num mesh.geometry.drawRange.count
+kspec indexed false mesh.geometry.index.normalized
+kspec indexed num mesh.geometry.index.itemSize
+kspec indexed num mesh.geometry.index.count
+kspec indexed numarr mesh.matrixWorld.elements
+kspec indexed ta:f32 mesh.geometry.attributes.position.array
+kspec indexed ta:u8|u16|u32 mesh.geometry.index.array
+kspec indexed ta:f64w refs.14
+kspec indexed global Math refs.12
+kspec indexed same refs.12.abs refs.13
+kspec indexed same refs.12.sqrt refs.15
+kspec indexed same refs.12.max refs.16
+kspec indexed same refs.12.min refs.17
+kspec flat params refs mesh raycaster ray v
+kspec flat same mesh.getVertexPosition refs.0
+kspec flat same mesh.geometry.attributes.position.getX refs.1
+kspec flat same mesh.geometry.attributes.position.getY refs.2
+kspec flat same mesh.geometry.attributes.position.getZ refs.3
+# the module's scratch vectors are Vector3s made by its constructor, which nothing else can reach: _vA's lookups stand for theirs
+kspec flat same v.fromBufferAttribute refs.4
+kspec flat same v.copy refs.7
+kspec flat same v.addScaledVector refs.8
+kspec flat same v.applyMatrix4 refs.9
+kspec flat same ray.intersectTriangle refs.5
+kspec flat same ray.at refs.6
+kspec flat same raycaster.ray.origin.distanceTo refs.10
+kspec flat same raycaster.ray.origin.distanceToSquared refs.11
+# no morph targets (getVertexPosition's morphAttributes.position)
+kspec flat absent mesh.geometry.morphAttributes.position
+kspec flat false mesh.geometry.attributes.position.normalized
+kspec flat num mesh.material.side
+kspec flat num ray.origin.x
+kspec flat num ray.origin.y
+kspec flat num ray.origin.z
+kspec flat num ray.direction.x
+kspec flat num ray.direction.y
+kspec flat num ray.direction.z
+kspec flat num raycaster.near
+kspec flat num raycaster.far
+kspec flat num raycaster.ray.origin.x
+kspec flat num raycaster.ray.origin.y
+kspec flat num raycaster.ray.origin.z
+kspec flat num mesh.geometry.attributes.position.itemSize
+kspec flat num mesh.geometry.drawRange.start
+kspec flat num mesh.geometry.drawRange.count
+kspec flat num mesh.geometry.attributes.position.count
+kspec flat numarr mesh.matrixWorld.elements
+kspec flat ta:f32 mesh.geometry.attributes.position.array
+kspec flat ta:f64w refs.14
+kspec flat global Math refs.12
+kspec flat same refs.12.abs refs.13
+kspec flat same refs.12.sqrt refs.15
+kspec flat same refs.12.max refs.16
+kspec flat same refs.12.min refs.17
