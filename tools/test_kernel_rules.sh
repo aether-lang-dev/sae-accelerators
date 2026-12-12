@@ -36,7 +36,7 @@ k(h: io.Io) -> int { return 0 }'
 refused "an aliased import" "imports std.math as m" 'import io
 import std.math as m
 k(h: io.Io) -> int { return 0 }'
-refused "calls println" "Undefined function .println." 'import io
+refused "calls println" "'println' is hidden in this scope" 'import io
 k(h: io.Io) -> int { println("hi"); return 0 }'
 refused "calls exit" "exit" 'import io
 k(h: io.Io) -> int { exit(1); return 0 }'
