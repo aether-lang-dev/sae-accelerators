@@ -410,7 +410,7 @@ but speed. They will live beside routes in a package's companion pack.
 
 ## Run it
 
-Needs Aether 0.984.0 (`ae`; 0.964.0 is the first with contrib.quickjs's raw host functions, aether#3970), and esbuild for the bundle test.
+Needs Aether 0.985.0 (`ae`; 0.964.0 is the first with contrib.quickjs's raw host functions, aether#3970), and esbuild for the bundle test.
 
 ```sh
 runtime/engine/build-engine.sh                        # target/engine/qjsx: contrib.quickjs + the engine change
